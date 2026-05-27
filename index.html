@@ -1,0 +1,3100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rent Day</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700;800;900&family=Poppins:wght@400;500;600;700&family=Limelight&family=Cinzel+Decorative:wght@700;900&family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- X1 wallet (Solana-fork) integration libs — used lazily; features degrade gracefully if offline -->
+<script src="https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@solana/web3.js@1.95.3/lib/index.iife.min.js"></script>
+<style>
+  :root{
+    --brown:#7b4a2a; --lblue:#aee0f7; --pink:#d4378f; --orange:#f08f1c;
+    --red:#d4191d; --yellow:#fbe80f; --green:#22a45c; --dblue:#0a6cb6;
+    --rr:#222; --util:#cfcabb;
+    --cream:#f4ead3; --cream2:#efe2c4; --board:#e9dcb8;
+    --ink:#2c2418; --gold:#c9a44c; --felt:#15613a;
+    --shadow:0 18px 50px rgba(0,0,0,.55);
+    --serif:"Playfair Display",Georgia,"Times New Roman",serif;
+    --cond:"Oswald","Arial Narrow",system-ui,sans-serif;
+    /* Classic + comic palette */
+    --comic:"Poppins","Segoe UI",system-ui,-apple-system,sans-serif;
+    --ui:"Rubik","Poppins","Segoe UI",system-ui,sans-serif;   /* in-game side windows */
+    --paper:#ffffff; --panel:#f6edd6; --panel2:#ece0bf; --redbar:#9e2b25; --redbar2:#c0392b;
+    --cash:#1c7a3f; --blue:#2f6ea8; --muted:#7a6a45;
+    /* Vintage Art-Deco display faces + deco accents */
+    --deco:"Limelight",var(--serif); --decoscript:"Cinzel Decorative",var(--serif);
+    --deepred:#7e1f1a; --gold2:#e0c270; --golddk:#9c7a2e;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:var(--cond); color:#f0e9d6;
+    background:
+      radial-gradient(120% 95% at 50% 0%, #20583f 0%, #123c2c 50%, #0a2418 100%),
+      repeating-linear-gradient(45deg, rgba(201,164,76,.05) 0 2px, transparent 2px 11px),
+      repeating-linear-gradient(-45deg, rgba(201,164,76,.05) 0 2px, transparent 2px 11px);
+    background-attachment:fixed;
+    min-height:100vh; padding:22px;
+    display:flex; justify-content:center;
+  }
+  /* static spotlight vignette for a staged, epic look (no animation) */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:radial-gradient(118% 96% at 50% 40%, transparent 44%, rgba(0,0,0,.62) 100%);
+  }
+  #wrap{display:grid; grid-template-columns:1fr auto 1fr; gap:24px; align-items:start;
+    width:100%; max-width:1600px; margin:0 auto; position:relative; z-index:2;}
+  #board{justify-self:center;}
+  /* full-screen pre-game screen (menu / multiplayer lobby) shown before the board */
+  #startScreen{position:fixed; inset:0; z-index:90; display:none; align-items:center; justify-content:center;
+    padding:16px; overflow:auto;
+    background:
+      linear-gradient(rgba(12,8,3,.80), rgba(12,8,3,.88)),
+      repeating-linear-gradient(0deg, rgba(201,164,76,.12) 0 1.5px, transparent 1.5px 58px),
+      repeating-linear-gradient(90deg, rgba(201,164,76,.12) 0 1.5px, transparent 1.5px 58px),
+      radial-gradient(80% 80% at 50% 38%, #5a4630 0%, #2b2013 72%, #140d06 100%);}
+  #startScreen .modal{width:420px; max-width:92vw;}
+  /* ---- main multiplayer lobby ---- */
+  .mlobby{display:grid; grid-template-columns:repeat(6,1fr); gap:16px; width:100%; max-width:1140px; align-content:start;}
+  .ml-pane{background:linear-gradient(180deg,#fdf8ec,var(--panel2)); border:2px solid var(--golddk); border-radius:14px;
+    box-shadow:inset 0 0 0 4px rgba(247,236,207,.9), inset 0 0 0 5px rgba(201,164,76,.5), 0 18px 44px -10px rgba(0,0,0,.65);
+    color:var(--ink); font-family:var(--comic); display:flex; flex-direction:column; overflow:hidden;}
+  .ml-main{flex:1 1 auto; min-width:0;}
+  /* uniform card grid: full-width topbar · three equal mode cards · Open Games + Comms as equal halves */
+  .ml-topbar{grid-column:1 / -1;} .ml-resume{grid-column:1 / -1;}
+  .modewin{grid-column:span 2;} .ml-open{grid-column:span 3;} .ml-chat{grid-column:span 3;}
+  .ml-open, .ml-chat{min-height:300px;}
+  .ml-topbar .ml-namerow{margin:0; padding:13px 18px;}
+  .ml-wallet{margin-left:auto; font-size:12px; font-weight:700; letter-spacing:.4px; white-space:nowrap;}
+  .ml-resume{padding:12px 16px;}
+  .modewin .ml-body{padding:16px; display:flex; flex-direction:column; height:100%;}
+  .modedesc{font-size:12px; line-height:1.55; margin-bottom:14px;}
+  .modewin .row{margin:4px 0 10px;} .modewin .btn{margin-top:auto;}
+  .ml-msg{min-height:15px; font-weight:700; font-size:11px; margin:2px 0 8px;}
+  .unit{font-size:12px; font-weight:700;}
+  .ml-open .ml-body{display:flex; flex-direction:column; min-height:0;}
+  .ml-head{font-family:var(--deco); font-weight:700; color:#f7eccf; letter-spacing:1.5px; text-transform:uppercase;
+    background:linear-gradient(180deg,var(--redbar2),var(--deepred)); border-bottom:4px double var(--gold);
+    padding:13px 18px; display:flex; align-items:center; gap:10px; font-size:14px; text-shadow:0 1px 0 rgba(0,0,0,.4);}
+  .ml-head .sub{margin-left:auto; font-family:var(--comic); font-weight:600; font-size:11px; letter-spacing:.5px; color:var(--gold2);}
+  .ml-body{padding:18px 20px; overflow:auto; flex:1 1 auto; min-height:0;}
+  .ml-namerow{display:flex; align-items:center; gap:10px; margin-bottom:18px;}
+  .ml-namerow label{font-size:12px; font-weight:700; color:#3a2f1c; flex:0 0 auto;}
+  .ml-namerow input{flex:1 1 auto; min-width:0;}
+  .row{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:12px 0;}
+  .row label{flex:0 0 auto;}
+  .ml-tabs{display:flex; gap:7px; margin-bottom:18px; flex-wrap:wrap;}
+  .ml-tab{padding:9px 14px; border-radius:9px; background:#e7d9b4; border:1px solid var(--golddk);
+    font-weight:700; font-size:12px; cursor:pointer; color:#6e5a30; letter-spacing:.3px; white-space:nowrap;}
+  .ml-tab.active{background:linear-gradient(180deg,var(--redbar2),var(--deepred)); color:#f7eccf; border-color:var(--deepred);}
+  .ml-tab.tycoon{color:#9c7a2e;}
+  .ml-tab.tycoon.active{background:linear-gradient(180deg,#e6c66a,#b9912f); color:#3a2a08; border-color:#9c7a2e; text-shadow:0 1px 0 rgba(255,255,255,.4);}
+  .ml-tab.soon{opacity:.45; cursor:not-allowed;}
+  .ml-secttl{font-size:11px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted);
+    margin:16px 0 10px; padding-bottom:6px; border-bottom:1px solid rgba(140,110,46,.18);}
+  .ml-secttl:first-child{margin-top:0;}
+  .ml-sess{display:flex; align-items:center; gap:12px; padding:11px 13px; background:#fffdf7;
+    border:1px solid rgba(140,110,46,.25); border-radius:12px; margin-bottom:9px; box-shadow:0 1px 4px rgba(40,25,10,.1);}
+  .ml-sess .nm{font-weight:700; font-size:13px;} .ml-sess .meta{color:var(--muted); font-size:11px; line-height:1.5;}
+  .ml-sess .cnt{margin-left:auto; font-weight:800; color:var(--cash); font-size:14px; font-variant-numeric:tabular-nums;}
+  .ml-empty{color:var(--muted); text-align:center; padding:24px 12px; font-style:italic; font-size:12.5px; line-height:1.5;}
+  .ml-actions{margin-top:14px; display:flex; gap:10px;}
+  .ml-chatlog{flex:1 1 auto; min-height:0; overflow:auto; padding:12px 14px; display:flex; flex-direction:column; gap:7px; font-size:13px; background:#fbf4e1;}
+  .ml-chatlog .cm{line-height:1.35; word-break:break-word;} .ml-chatlog .cm b{color:var(--deepred);}
+  .ml-chatlog .cm.me b{color:var(--blue);}
+  .ml-chatin{display:flex; gap:8px; padding:12px; border-top:1px solid #d8c79a;}
+  .ml-chatin input{flex:1; min-width:0; font-family:var(--comic); background:#fffdf6; border:1px solid #b79a5e; border-radius:8px; padding:8px 11px; font-size:13px; color:var(--ink);}
+  .sess-count{font-family:var(--deco); font-size:46px; line-height:1; color:var(--deepred); text-align:center; text-shadow:0 2px 0 var(--gold), 0 3px 6px rgba(0,0,0,.25); margin:6px 0 8px;}
+  @media (max-width:820px){ .mlobby{grid-template-columns:1fr;} .ml-topbar,.ml-resume,.modewin,.ml-open,.ml-chat{grid-column:1 / -1;} .ml-open,.ml-chat{min-height:240px;} }
+
+  /* ---------- Board ---------- */
+  #board{
+    position:relative;
+    display:grid;
+    grid-template-columns:128px repeat(9,78px) 128px;
+    grid-template-rows:128px repeat(9,78px) 128px;
+    background:#0c1f17;
+    gap:2px;
+    padding:0;
+    border:22px solid #0f3d2c;
+    border-radius:12px;
+    box-shadow:
+      inset 0 0 0 3px var(--gold),
+      inset 0 0 0 7px #0f3d2c,
+      inset 0 0 0 9px rgba(201,164,76,.55),
+      0 0 70px 12px rgba(201,164,76,.22),
+      0 30px 80px rgba(0,0,0,.7);
+  }
+  .space{
+    background:linear-gradient(155deg,#f9f1dc 0%,#f1e6c6 100%); position:relative; overflow:hidden;
+    display:flex; flex-direction:column; font-size:10px; line-height:1.14;
+    border:1px solid #20170d; color:var(--ink); border-radius:5px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 0 1px rgba(120,90,40,.18), 0 1px 2px rgba(0,0,0,.35);
+  }
+  /* tile face — colour band faces the board centre, but text stays horizontal on every side */
+  .face{position:absolute; inset:0; display:flex; flex-direction:column;}
+  .edge-top .face{flex-direction:column-reverse;}
+  .edge-left .face{flex-direction:row-reverse;}   /* band on inner (right) edge */
+  .edge-right .face{flex-direction:row;}           /* band on inner (left) edge */
+  .obar{height:25px; flex:0 0 auto; position:relative; border-bottom:1.5px solid #20170d;
+    box-shadow:inset 0 3px 0 rgba(255,255,255,.4), inset 0 -3px 5px rgba(0,0,0,.22);}
+  /* vertical colour band for the left/right columns */
+  .edge-left .obar, .edge-right .obar{height:auto; width:25px; border-bottom:none;
+    box-shadow:inset 3px 0 0 rgba(255,255,255,.4), inset -3px 0 5px rgba(0,0,0,.22);}
+  .edge-left .obar{border-left:1.5px solid #20170d;}
+  .edge-right .obar{border-right:1.5px solid #20170d;}
+  .edge-left .houses, .edge-right .houses{flex-direction:column;}
+  /* keep icons from clipping in the shorter left/right tiles */
+  .edge-left .ftext .icon svg, .edge-right .ftext .icon svg{width:30px;height:30px;}
+  .edge-left .ftext .icon.chanceic svg, .edge-right .ftext .icon.chanceic svg{width:38px;height:38px;}
+  .ftext{flex:1 1 auto; display:flex; flex-direction:column; justify-content:space-evenly; align-items:center;
+    padding:4px 4px; min-height:0; overflow:hidden; text-align:center;}
+  .ftext .nm{font-weight:600; text-transform:uppercase; letter-spacing:.1px; font-size:11px; line-height:1.12;}
+  .ftext .pr{padding:0; font-weight:800; font-size:20px; color:#241a0c; text-align:center; letter-spacing:.3px;
+    text-shadow:0 1px 0 rgba(255,255,255,.5);}
+  .ftext .icon{color:#5a4a2c; padding:0; flex:0 0 auto; line-height:0;}
+  .ftext .icon svg{width:52px;height:52px;}
+  .ftext .icon.chanceic svg{width:66px;height:66px;}
+  /* keep tile contents clear of the owner strip on the outer edge */
+  .edge-bottom .ftext{padding-bottom:15px;}
+  .edge-top .ftext{padding-top:15px;}
+  .edge-left .ftext{padding-left:15px;}
+  .edge-right .ftext{padding-right:15px;}
+  /* ownership marker — a bold owner-colour strip on the OUTER edge (never covers the colour band) */
+  .obanner{display:none; position:absolute; z-index:6; box-sizing:border-box; pointer-events:none;}
+  .obanner::after{content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(rgba(255,255,255,.35), rgba(255,255,255,0) 45%, rgba(0,0,0,.18));}
+  .edge-bottom .obanner{left:0; right:0; bottom:0; height:13px;
+    border-top:2px solid rgba(0,0,0,.6); box-shadow:inset 0 2px 0 rgba(255,255,255,.55), 0 -2px 5px rgba(0,0,0,.3);}
+  .edge-top .obanner{left:0; right:0; top:0; height:13px;
+    border-bottom:2px solid rgba(0,0,0,.6); box-shadow:inset 0 -2px 0 rgba(255,255,255,.55), 0 2px 5px rgba(0,0,0,.3);}
+  .edge-left .obanner{top:0; bottom:0; left:0; width:13px;
+    border-right:2px solid rgba(0,0,0,.6); box-shadow:inset 2px 0 0 rgba(255,255,255,.55), 2px 0 5px rgba(0,0,0,.3);}
+  .edge-right .obanner{top:0; bottom:0; right:0; width:13px;
+    border-left:2px solid rgba(0,0,0,.6); box-shadow:inset -2px 0 0 rgba(255,255,255,.55), -2px 0 5px rgba(0,0,0,.3);}
+  .edge-left .obanner::after, .edge-right .obanner::after{
+    background:linear-gradient(90deg, rgba(255,255,255,.35), rgba(255,255,255,0) 45%, rgba(0,0,0,.18));}
+  /* comedic eviction notice slapped onto mortgaged properties */
+  .evict{display:none; position:absolute; inset:0; z-index:7; pointer-events:none;
+    align-items:center; justify-content:center;}
+  .space.mort .evict{display:flex;}
+  .space.mort .obar, .space.mort .ftext{filter:grayscale(.65); opacity:.45;}
+  .evict .note{position:relative; background:#fffdf2; color:var(--deepred);
+    border:2px solid var(--deepred); border-radius:2px; padding:5px 6px 4px;
+    transform:rotate(-7deg); box-shadow:0 5px 11px rgba(0,0,0,.55); max-width:86%;
+    font-family:var(--cond); text-align:center;
+    background-image:repeating-linear-gradient(45deg, rgba(126,31,26,.06) 0 4px, transparent 4px 9px);}
+  .evict .note::before{content:""; position:absolute; top:-7px; left:50%;
+    transform:translateX(-50%) rotate(5deg); width:36px; height:12px;
+    background:rgba(222,206,150,.72); border:1px solid rgba(150,130,70,.45);}
+  .evict .note .hd{font-size:7px; letter-spacing:1.8px; font-weight:700; text-transform:uppercase; color:#8a1410;}
+  .evict .note .big{font-family:var(--deco); font-size:13px; line-height:1; letter-spacing:.5px; margin:2px 0 1px;
+    color:var(--deepred); text-shadow:0 1px 0 rgba(0,0,0,.12);}
+  .evict .note .by{font-size:6.5px; letter-spacing:.4px; color:#7a1417; text-transform:uppercase; line-height:1.1;}
+  .space.corner{font-size:12px; align-items:center; justify-content:center; text-align:center;
+    background:linear-gradient(155deg,#f1e6c6,#e6d7b0); padding:6px;}
+  .corner .cc{display:flex; flex-direction:column; align-items:center; gap:3px;}
+  .corner .big{font-family:var(--cond); font-weight:700; text-transform:uppercase; letter-spacing:.5px; font-size:13px;}
+  .corner svg{width:70px;height:70px;}
+  .corner small{font-size:9.5px; color:#5a4a2c; letter-spacing:.3px;}
+  .corner.go .big{color:var(--red); font-size:30px; font-weight:700;}
+  .corner.go .arrow{color:var(--red);}
+
+  .houses{position:absolute; inset:0; display:flex; gap:2px; align-items:center; justify-content:center;}
+  .pip{width:7px;height:10px;background:linear-gradient(180deg,#34c46a,#179447);
+    border:1px solid #0c5a2a;border-radius:1px; box-shadow:0 1px 1px rgba(0,0,0,.4);}
+  .pip.hotel{width:16px;height:11px;background:linear-gradient(180deg,#e63e42,#b3171b);border-color:#6e0a0c;}
+  /* board buildings — reimagined: green cottages (peaked roof + lit window) and a grand red hotel */
+  .houses .pip{position:relative; width:14px; height:16px; background:transparent;
+    border:none; border-radius:0; box-shadow:none; filter:drop-shadow(0 1.5px 1.5px rgba(0,0,0,.5));}
+  .houses .pip::before{content:""; position:absolute; left:-1.5px; right:-1.5px; top:0; height:7px;
+    background:linear-gradient(160deg,#27bd5e,#0c5e2b); clip-path:polygon(50% 0, 100% 100%, 0 100%);}
+  .houses .pip::after{content:""; position:absolute; left:1px; right:1px; bottom:0; height:10px;
+    background:radial-gradient(circle at 50% 52%, #fdf7d2 0 1.4px, transparent 1.9px),
+      linear-gradient(180deg,#4cd97f,#149a48);
+    border:1px solid #0c5a2a; border-top:none; border-radius:0 0 2px 2px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -2px 3px rgba(0,0,0,.14);}
+  /* grand hotel — long red building, flat roof, a row of lit windows */
+  .houses .pip.hotel{width:28px; height:16px;}
+  .houses .pip.hotel::before{left:-1px; right:-1px; top:0; height:5px;
+    background:linear-gradient(180deg,#a3171a,#6e0a0c); clip-path:none; border-radius:2px 2px 0 0;}
+  .houses .pip.hotel::after{left:0; right:0; bottom:0; height:12px;
+    background:
+      radial-gradient(circle at 22% 54%, #ffe7a8 0 1.5px, transparent 2px),
+      radial-gradient(circle at 41% 54%, #ffe7a8 0 1.5px, transparent 2px),
+      radial-gradient(circle at 60% 54%, #ffe7a8 0 1.5px, transparent 2px),
+      radial-gradient(circle at 79% 54%, #ffe7a8 0 1.5px, transparent 2px),
+      linear-gradient(180deg,#f3625f,#bd1a1e);
+    border:1px solid #6e0a0c; border-top:none; border-radius:0 0 2px 2px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.32);}
+  .space.mort{filter:grayscale(.6) brightness(.92);}
+  .space.mort::after{content:"MORTGAGED"; position:absolute; inset:0; display:flex;
+    align-items:center; justify-content:center; font-size:8px; font-weight:800;
+    color:#9a1010; transform:rotate(-20deg); pointer-events:none; letter-spacing:.5px; z-index:3;}
+
+  /* tokens (absolute children of #board) */
+  .token{position:absolute; width:34px;height:34px; z-index:8; pointer-events:none;
+    transition:left .16s ease, top .16s ease;}
+  .token .tk{position:relative; width:34px;height:34px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.9);
+    background-image:
+      radial-gradient(circle at 34% 26%, rgba(255,255,255,.7), rgba(255,255,255,0) 42%),
+      radial-gradient(circle at 70% 82%, rgba(0,0,0,.32), rgba(0,0,0,0) 55%);
+    box-shadow:
+      0 5px 9px -2px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.35),
+      inset 0 3px 5px rgba(255,255,255,.55), inset 0 -5px 7px rgba(0,0,0,.4),
+      inset 0 0 0 1px rgba(0,0,0,.35);}
+  /* bright specular glint */
+  .token .tk::after{content:""; position:absolute; top:4px; left:6px; width:11px; height:7px; border-radius:50%;
+    background:radial-gradient(circle, rgba(255,255,255,.95), rgba(255,255,255,0) 70%); transform:rotate(-22deg); pointer-events:none;}
+  /* XNT coins (rent payment animation) */
+  .coin{position:fixed; z-index:200; width:30px; height:30px; border-radius:50%;
+    background:radial-gradient(circle at 35% 28%, #fff0bd, #efc24f 55%, #c08a22 100%);
+    border:2px solid #8a5e12; color:#5a3d08; font-weight:800; font-size:10px; letter-spacing:.5px;
+    display:flex; align-items:center; justify-content:center; font-family:var(--comic);
+    box-shadow:0 3px 8px rgba(0,0,0,.45), inset 0 2px 3px rgba(255,255,255,.6); pointer-events:none; will-change:transform;}
+  /* floating amount shown during a rent payment */
+  .payamt{position:fixed; z-index:201; pointer-events:none; white-space:nowrap;
+    font-family:var(--comic); font-weight:800; font-size:19px; letter-spacing:.3px; color:#fff;
+    padding:3px 11px; border-radius:20px; border:2px solid var(--gold);
+    text-shadow:0 1px 2px rgba(0,0,0,.55); box-shadow:0 6px 16px rgba(0,0,0,.5); will-change:transform;}
+  .payamt.out{background:linear-gradient(180deg,var(--redbar2),var(--deepred));}
+  .payamt.in{background:linear-gradient(180deg,#28a35a,#177a3f);}
+  /* celebratory cash burst when a property is purchased */
+  .bill{position:fixed; z-index:202; width:50px; height:28px; border-radius:4px; pointer-events:none;
+    overflow:hidden; will-change:transform; font-family:var(--comic);
+    background:linear-gradient(158deg,#46a96e 0%, #1f8044 55%, #155f34 100%);
+    border:1px solid #0d4f2c;
+    box-shadow:0 4px 9px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.22), inset 0 0 0 3px rgba(201,164,76,.55);
+    display:flex; align-items:center; justify-content:center; color:#eafff0;}
+  .bill .den{font-weight:800; font-size:12px; letter-spacing:.5px; text-shadow:0 1px 1px rgba(0,0,0,.55);}
+  .bill::before, .bill::after{content:""; position:absolute; top:50%; width:13px; height:13px;
+    margin-top:-6.5px; border-radius:50%; border:1.5px solid rgba(255,231,160,.65);}
+  .bill::before{left:4px;} .bill::after{right:4px;}
+  /* gold celebration flash on the freshly bought tile */
+  @keyframes boughtpulse{
+    0%{box-shadow:0 0 0 0 rgba(201,164,76,0), 0 0 0 0 rgba(201,164,76,0);}
+    28%{box-shadow:0 0 0 4px rgba(201,164,76,.9), 0 0 24px 7px rgba(201,164,76,.6);}
+    100%{box-shadow:0 0 0 0 rgba(201,164,76,0), 0 0 0 0 rgba(201,164,76,0);}}
+  .space.justbought{animation:boughtpulse 1.15s ease-out; z-index:6;}
+
+  /* center */
+  #center{grid-column:2 / 11; grid-row:2 / 11; position:relative;
+    background:
+      radial-gradient(80% 70% at 50% 40%, rgba(255,255,255,.6), transparent 70%),
+      repeating-linear-gradient(45deg, rgba(0,0,0,.022) 0 14px, rgba(0,0,0,0) 14px 28px),
+      linear-gradient(155deg,#f6ecd5,#ece0bf);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border:1px solid #20170d;
+    box-shadow:inset 0 0 0 2px rgba(201,164,76,.45), inset 0 0 0 5px rgba(32,23,13,.12),
+      inset 0 0 60px rgba(28,91,67,.08);}
+  /* card decks — stacked piles along the bottom of the board */
+  #center .deck{position:absolute; z-index:3; pointer-events:none; width:118px; padding:12px 8px; border-radius:9px;
+    text-align:center; color:#fff; font-weight:700; letter-spacing:1px; text-transform:uppercase;
+    border:2px solid rgba(255,255,255,.8);}
+  #center .deck small{display:block; font-size:9.5px; letter-spacing:1.5px; opacity:.96;}
+  #center .deck .q{display:block; font-family:var(--serif); font-size:34px; line-height:1; margin-top:2px;}
+  #center .deck.chance{bottom:5%; left:8%; transform:rotate(-5deg);
+    background:linear-gradient(180deg,#f4a64a,#df7a18);
+    box-shadow:3px 3px 0 #c96a12, 6px 6px 0 #ec8d2e, 9px 9px 0 #c96a12, 12px 12px 0 #ec8d2e, 0 18px 26px rgba(0,0,0,.45);}
+  #center .deck.chest{bottom:5%; right:8%; transform:rotate(5deg);
+    background:linear-gradient(180deg,#5aa0d8,#2f6ea8);
+    box-shadow:3px 3px 0 #2a5f8f, 6px 6px 0 #4f93cc, 9px 9px 0 #2a5f8f, 12px 12px 0 #4f93cc, 0 18px 26px rgba(0,0,0,.45);}
+  /* drawn Chance / Community Chest card (reveal animation) */
+  .drawcard{position:fixed; z-index:210; width:300px; max-width:82vw; pointer-events:none; will-change:transform,opacity;}
+  .drawcard .dc-inner{background:#fffdf2; border:3px solid #15110a; border-radius:13px; overflow:hidden;
+    box-shadow:0 28px 70px rgba(0,0,0,.65), inset 0 0 0 1px rgba(0,0,0,.15); color:#1a1a1a; text-align:center; font-family:var(--comic);}
+  .drawcard .dc-head{font-family:var(--deco); font-size:18px; letter-spacing:2px; padding:11px 8px; color:#fff; text-shadow:0 1px 0 rgba(0,0,0,.35);}
+  .drawcard.chance .dc-head{background:linear-gradient(180deg,#f4a64a,#df7a18);}
+  .drawcard.chest .dc-head{background:linear-gradient(180deg,#5aa0d8,#2f6ea8);}
+  .drawcard .dc-icon{font-family:var(--serif); font-size:34px; line-height:1; margin:12px 0 2px; color:#bfae7e;}
+  .drawcard .dc-text{padding:6px 20px 20px; font-size:15px; line-height:1.45; font-weight:600;}
+  #banner{margin:4px 0 12px; position:relative; z-index:1; text-align:center;}
+  .pdlogo{text-align:center;}
+  .pdlogo .ribbon{display:inline-block; background:linear-gradient(180deg,var(--redbar2),var(--deepred));
+    color:#f7eccf; font-family:var(--deco); font-weight:400;
+    font-size:34px; letter-spacing:5px; padding:9px 30px; border-radius:5px;
+    border:3px double var(--gold); box-shadow:0 8px 18px rgba(0,0,0,.4), inset 0 0 0 1px rgba(0,0,0,.18);
+    text-shadow:0 2px 0 var(--golddk), 1px 1px 0 rgba(0,0,0,.3);}
+  .pdlogo .sub{text-align:center; color:var(--golddk); font-size:10px; letter-spacing:6px; margin-top:6px; font-weight:600;}
+  /* logo on the launch screen — big hero */
+  .startwrap{display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:18px; width:100%; min-height:100%; box-sizing:border-box; padding:20px 0;}
+  #startScreen .pdlogo{margin:6px 0 2px;}
+  #startScreen .pdlogo .ribbon{font-size:clamp(46px, 8.5vw, 92px) !important; letter-spacing:clamp(6px,1.4vw,14px) !important;
+    padding:clamp(10px,1.6vw,20px) clamp(28px,5vw,64px) !important; border-width:4px !important; border-radius:8px !important;
+    box-shadow:0 12px 30px rgba(0,0,0,.6), 0 0 60px rgba(201,164,76,.45), inset 0 0 0 1px rgba(0,0,0,.2) !important;}
+  #startScreen .pdlogo .sub{color:#9fd8c0 !important; font-size:clamp(11px,1.4vw,15px) !important; letter-spacing:clamp(6px,1.4vw,12px) !important; margin-top:10px !important;}
+  #dice{display:flex; gap:12px; margin:6px 0; cursor:pointer; padding:4px; border-radius:10px; transition:background .12s;}
+  #dice:hover{background:rgba(201,164,76,.18);}
+  .die{width:46px;height:46px;background:#fffdf6;border-radius:9px;color:#1a1a1a;
+    display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+    padding:6px; box-shadow:0 4px 8px rgba(0,0,0,.35), inset 0 0 0 1px #d8cda8;}
+  .die b{align-self:center; justify-self:center; width:8px;height:8px;border-radius:50%;
+    background:#1a1a1a; box-shadow:0 1px 1px rgba(0,0,0,.4);}
+  .die.roll{animation:tumble .5s ease;}
+  @keyframes tumble{0%{transform:rotate(0) scale(1);}25%{transform:rotate(-18deg) scale(1.08);}
+    50%{transform:rotate(16deg) scale(.96);}75%{transform:rotate(-8deg) scale(1.04);}100%{transform:rotate(0) scale(1);}}
+  #turnInfo{font-family:var(--cond); color:#3a2c14; font-weight:600; font-size:14px;
+    min-height:18px; text-align:center; padding:0 12px;}
+  #rollNote{font-family:var(--cond); color:#7a1417; font-weight:600; font-size:12.5px;
+    min-height:16px; text-align:center; padding:0 10px; margin-top:2px; max-width:90%;}
+  #centerBtns{display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; justify-content:center;}
+
+  /* ---------- Side panel ---------- */
+  #leftPanel{width:300px; justify-self:end; display:flex; flex-direction:column; gap:14px; height:calc(100vh - 44px); position:sticky; top:22px;}
+  #rightPanel{width:300px; justify-self:start; display:flex; flex-direction:column; gap:14px;}
+  /* below this width the board + both panels can't sit side by side — stack, board on top, centered */
+  @media (max-width:1700px){
+    #wrap{display:flex; flex-direction:column; align-items:center; gap:18px; max-width:none;}
+    #board{order:-1;}
+    #leftPanel, #rightPanel{width:100%; max-width:620px; height:auto; position:static; justify-self:auto;}
+  }
+  .card{background:linear-gradient(180deg,#f8efd6,#eee0bd); border:2px solid #1c5b43;
+    border-radius:12px; padding:11px; position:relative; overflow:hidden;
+    box-shadow:inset 0 0 0 1px #c9a44c, inset 0 0 0 5px rgba(248,239,214,.85), inset 0 0 0 6px rgba(28,91,67,.35),
+      0 10px 26px -8px rgba(0,0,0,.5);
+    color:var(--ink); font-family:var(--comic);}
+  .card h3{margin:-11px -11px 12px; font-family:var(--deco); font-size:14px; font-weight:700;
+    letter-spacing:1.5px; text-transform:uppercase; color:#f3e7c4; padding:11px 14px 9px; border:0; text-align:center;
+    background:linear-gradient(180deg,#1c5b43,#103a28);
+    border-bottom:3px double #e6c66a; text-shadow:0 1px 0 rgba(0,0,0,.35);}
+  .empty{color:var(--muted); font-size:13px; font-family:var(--comic);}
+  /* Rent Escrow — total wager held for the table */
+  .escrow{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:11px 0 2px; padding:9px 13px;
+    background:linear-gradient(180deg,#1c5b43,#103a28); border:1px solid #0f3d2c; border-radius:11px;
+    box-shadow:inset 0 0 0 1px rgba(230,198,106,.5), 0 1px 4px rgba(0,0,0,.28);}
+  .escrow .elabel{font-family:var(--deco); letter-spacing:1px; color:#f3e7c4; font-size:13px; text-transform:uppercase;}
+  .escrow .eamt{font-weight:800; color:#ffe49c; font-variant-numeric:tabular-nums; font-size:14px;}
+  /* Balance window — redesigned player rows */
+  .pl{position:relative; display:flex; align-items:center; gap:10px; padding:9px 11px 9px 15px; font-size:14px; margin:7px 0;
+    background:linear-gradient(180deg,#fffdf7,#f6eed7); border:1px solid rgba(140,110,46,.22); border-radius:13px; font-family:var(--comic);
+    box-shadow:0 1px 3px rgba(40,25,10,.1); transition:box-shadow .14s ease, transform .14s ease; overflow:hidden;}
+  .pl::before{content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--plc,#999);}
+  .pl.active{background:#fff; box-shadow:0 0 0 2px var(--plc,var(--redbar)), 0 7px 18px -5px rgba(40,25,10,.5); transform:translateX(2px);}
+  .pl.bust{opacity:.42; filter:grayscale(.55);} .pl.bust .nm{text-decoration:line-through;}
+  .dot{width:30px;height:30px;border-radius:50%; flex:0 0 auto; border:2px solid #fff;
+    box-shadow:0 2px 5px rgba(0,0,0,.32), inset 0 2px 3px rgba(255,255,255,.45); display:flex; align-items:center; justify-content:center;
+    color:#fff; font-weight:800; font-size:13px; text-shadow:0 1px 1px rgba(0,0,0,.55);}
+  .pl .info{display:flex; flex-direction:column; line-height:1.22; min-width:0; flex:1 1 auto;}
+  .pl .nm{font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .pl .loc{color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .pl .vals{margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; line-height:1.16; flex:0 0 auto;}
+  .pl .cash{font-weight:800; color:var(--cash); font-size:15px; font-variant-numeric:tabular-nums;}
+  .pl .cash::before{content:"$"; font-size:11px; opacity:.65; margin-right:1px;}
+  .pl .net{color:var(--blue); font-size:10px; letter-spacing:.3px; font-variant-numeric:tabular-nums;}
+  /* Title-deed cards — slim, stacked by colour */
+  #assets{display:flex; flex-direction:column; gap:9px; flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; padding:2px 4px 2px 2px;}
+  #assets::-webkit-scrollbar, #mortgaged::-webkit-scrollbar{width:8px;}
+  #assets::-webkit-scrollbar-thumb, #mortgaged::-webkit-scrollbar-thumb{background:rgba(120,90,40,.45); border-radius:6px;}
+  .adeed:hover{ z-index:60; }
+  .pstack{display:flex; flex-direction:column;}
+  .pstack .slim:not(:first-child){margin-top:-5px;}
+  .slim{position:relative; background:var(--paper); border:2px solid #1a1a1a; border-radius:11px;
+    overflow:hidden; box-shadow:0 4px 10px rgba(0,0,0,.4); font-family:var(--comic); color:#1a1a1a;}
+  .slim.mortgaged{opacity:.72;}
+  .slim:hover{z-index:6; box-shadow:0 9px 20px rgba(0,0,0,.55);}
+  .slim .sh{padding:5px 6px; text-align:center; font-weight:700; font-size:12.5px; line-height:1.1;
+    text-transform:uppercase; letter-spacing:.2px; border-bottom:2px solid #1a1a1a;}
+  .slim .sbody{padding:5px 9px 8px; font-size:12px;}
+  .pstack .slim:not(:last-child):not(:hover) .sbody{display:none;}
+  .slim .srow{display:flex; justify-content:space-between; gap:6px;}
+  .slim .srow span{color:#666;}
+  .slim .srow b{font-weight:700; color:var(--cash);}
+  .slim .smort{color:var(--redbar); font-weight:700; text-align:center; font-size:10.5px; letter-spacing:.5px;}
+  .slim .actrl{display:flex; gap:5px; flex-wrap:wrap; margin-top:6px;}
+  .slim .actrl .btn{padding:3px 8px; font-size:11px;}
+  /* minimalist property tabs */
+  .atab{display:flex; flex-wrap:wrap; align-items:center; gap:5px 9px; padding:9px 11px; cursor:pointer;
+    background:#fffdf7; border:1px solid rgba(140,110,46,.2); border-left:5px solid #999; border-radius:11px;
+    box-shadow:0 1px 4px rgba(40,25,10,.12); font-family:var(--comic); color:#1a1a1a;
+    transition:transform .12s ease, box-shadow .12s ease;}
+  .atab:hover{transform:translateX(3px); box-shadow:0 4px 12px -4px rgba(40,25,10,.4);}
+  .atab.mort{opacity:.55;}
+  .atab.open{background:#fff; box-shadow:0 0 0 2px var(--redbar), 0 6px 16px -6px rgba(192,57,43,.5);}
+  .atab .nm{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; font-size:13px;}
+  .atab .meta{font-size:10px; font-weight:700; color:#fff; background:#b39a5f; padding:2px 7px; border-radius:20px; letter-spacing:.4px;}
+  .atab .atab-body{flex:1 1 100%; display:none; align-items:center; gap:5px; flex-wrap:wrap; margin-top:6px; padding-top:6px; border-top:1px dashed #ddd0a8;}
+  .atab.open .atab-body{display:flex;}
+  .atab .atab-body .rent{font-size:11.5px; color:#444; margin-right:auto;}
+  .atab .atab-body .rent b{color:var(--cash);}
+  .atab .atab-body .btn{padding:3px 8px; font-size:11px;}
+  /* property groups — cards of the same colour clustered together */
+  .pgroup{display:flex; flex-direction:column; gap:4px;}
+  .pgroup .ghd{display:flex; align-items:center; gap:6px; padding:0 1px;
+    font-family:var(--comic); font-size:9.5px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; color:#6e5a30;}
+  .pgroup .ghd .sw{width:11px; height:11px; border-radius:3px; border:1px solid rgba(0,0,0,.35); flex:0 0 auto;}
+  .pgroup .ghd .cnt{margin-left:auto; font-size:8.5px; font-weight:700; color:#9a8451; letter-spacing:.3px;}
+  .pgroup.full .ghd{color:var(--deepred);}
+  .pgroup.full .ghd .cnt{color:var(--deepred);}
+  .pgroup.full .ghd .set{background:var(--deepred); color:#f7eccf; padding:0 5px; border-radius:9px; font-size:8px; letter-spacing:.5px;}
+  .cards{display:flex; flex-wrap:wrap; gap:5px;}
+  /* small title-deed cards */
+  .mcard{width:80px; background:var(--paper); border:1.5px solid #15110a; border-radius:7px; overflow:hidden;
+    cursor:pointer; box-shadow:0 2px 5px rgba(0,0,0,.32); font-family:var(--comic); color:#1a1a1a;
+    transition:transform .1s ease, box-shadow .1s ease;}
+  .mcard:hover{transform:translateY(-2px); box-shadow:0 7px 15px -5px rgba(0,0,0,.5); z-index:3;}
+  .mcard.sel{box-shadow:0 0 0 2px var(--redbar), 0 7px 15px -5px rgba(192,57,43,.5);}
+  .mcard.mort{opacity:.55;}
+  .mcard .top{height:18px; border-bottom:1.5px solid #15110a; display:flex; align-items:center; justify-content:center; gap:2px;}
+  .mcard .top .pip{width:5px; height:7px; border-radius:1px; background:#1c9b54; border:.5px solid rgba(0,0,0,.4);}
+  .mcard .top .pip.hotel{width:9px; background:var(--redbar);}
+  .mcard .nm{padding:3px 4px 1px; font-size:8.5px; font-weight:700; line-height:1.05; text-transform:uppercase;
+    text-align:center; min-height:22px; display:flex; align-items:center; justify-content:center;}
+  .mcard .rt{padding:0 4px 4px; font-size:8px; text-align:center; color:#666; line-height:1.1;}
+  .mcard .rt b{color:var(--cash); font-size:9.5px;}
+  .mcard .mtag{display:block; text-align:center; font-size:7.5px; font-weight:700; letter-spacing:.5px;
+    color:var(--redbar); padding:0 0 3px; text-transform:uppercase;}
+  /* expanded detail strip for a selected card */
+  .pdetail{background:#fff; border:1px solid rgba(140,110,46,.35); border-radius:9px; padding:6px 8px;
+    display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-family:var(--comic); font-size:11px; color:#3a2f1c;
+    box-shadow:0 4px 12px -5px rgba(40,25,10,.45);}
+  .pdetail .rent{margin-right:auto; font-size:11px;} .pdetail .rent b{color:var(--cash);}
+  .pdetail .btn{padding:3px 8px; font-size:11px;}
+  /* dedicated mortgage area */
+  #mortgaged{display:flex; flex-direction:column; gap:9px; margin-top:4px; flex:0 0 auto; max-height:240px; overflow-y:auto; overflow-x:hidden; padding:2px;}
+  #mortgaged .mhead{font-family:var(--deco); font-weight:700; color:#f7eccf; font-size:13px; letter-spacing:1.5px;
+    text-transform:uppercase; background:linear-gradient(180deg,#9a7b3a,#7a5f24); border:2px double var(--gold2); border-radius:8px; padding:6px 11px; text-align:center;
+    box-shadow:0 3px 0 #5e4a1c; text-shadow:0 1px 0 rgba(0,0,0,.4);}
+  /* deed shown inside a buy/auction modal */
+  .modal .deed{margin:0 auto 4px; max-width:230px;}
+  .chatcard{display:flex; flex-direction:column;}
+  #chatLog{height:250px; overflow-y:auto; background:linear-gradient(180deg,#fbf4e1,#f1e7c9); border:1px solid #cdb985;
+    border-radius:11px; padding:10px; font-size:13px; color:#3a2f1c; font-family:var(--comic);
+    display:flex; flex-direction:column; gap:6px;}
+  .cmsg{line-height:1.34; word-break:break-word; max-width:90%; padding:6px 11px; border-radius:13px;
+    background:#fffdf6; border:1px solid rgba(140,110,46,.2); align-self:flex-start; box-shadow:0 1px 2px rgba(40,25,10,.08);}
+  .cmsg.sys{background:transparent; border:0; box-shadow:none; color:var(--muted); font-style:italic; font-size:11.5px;
+    align-self:center; text-align:center; max-width:100%; padding:1px 0;}
+  .cmsg.sys::before{content:"\2022 "; color:var(--redbar);}
+  .cmsg.talk{color:var(--ink);}
+  .cmsg.me{align-self:flex-end; background:#e9f4ee; border-color:rgba(28,122,63,.3);}
+  .cmsg .cname{font-weight:800; margin-right:4px;}
+  .chatinput{display:flex; gap:6px; margin-top:9px;}
+  .chatinput input{flex:1; font-family:var(--comic); background:#fffdf6; border:1px solid #b79a5e;
+    border-radius:9px; padding:8px 11px; font-size:13px; color:var(--ink); min-width:0;}
+  .chatinput input::placeholder{color:var(--muted);}
+  /* classic raised buttons */
+  .btn{font-family:var(--ui); background:linear-gradient(180deg,#f4e8cd,#e6d4a9); color:#143b2a;
+    border:1.5px solid #1c5b43; border-radius:8px; padding:8px 15px; font-size:13px; font-weight:700;
+    cursor:pointer; letter-spacing:.4px; text-transform:uppercase;
+    box-shadow:inset 0 0 0 1px rgba(201,164,76,.55), 0 2px 0 rgba(28,91,67,.25);
+    transition:transform .12s ease, box-shadow .12s ease, filter .12s ease;}
+  .btn:hover{filter:brightness(1.05); box-shadow:inset 0 0 0 1px rgba(201,164,76,.95), 0 3px 0 rgba(28,91,67,.3);}
+  .btn:active{transform:translateY(1px); box-shadow:inset 0 0 0 1px rgba(201,164,76,.9);}
+  .btn:disabled{background:#e6ddc4; color:#9a9078; border-color:#b9ad8c; cursor:not-allowed; box-shadow:none; transform:none; filter:none;}
+  .btn.sec{background:linear-gradient(180deg,#efe3c6,#ddca9d); color:#5a4a22; border-color:#7a6a3a;}
+  .btn.good{background:linear-gradient(180deg,#2f7d57,#1c5b43); color:#f6eccb; border-color:#0f3d2c;
+    box-shadow:inset 0 0 0 1px rgba(230,198,106,.55), 0 3px 0 rgba(15,61,44,.4);}
+  .btn.warn{background:linear-gradient(180deg,#e9cc73,#bd9530); color:#3a2a08; border-color:#8a6a1f;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.4), 0 3px 0 rgba(120,90,30,.4);}
+  .mini{padding:4px 9px; font-size:11px; border-radius:8px;}
+  #newGame{align-self:stretch;}
+
+  /* ---------- Title-deed cards (white, rounded, comic) ---------- */
+  #deed{position:fixed; display:none; z-index:60; width:194px; pointer-events:none;
+    font-family:var(--comic);}
+  .deed{background:var(--paper); border:2px solid #1a1a1a; border-radius:12px; overflow:hidden;
+    box-shadow:0 14px 34px rgba(0,0,0,.55); color:#1a1a1a; font-family:var(--comic);}
+  .tdeed.mortgaged{opacity:.72;}
+  .deed-head{padding:8px 6px; text-align:center; border-bottom:2px solid #1a1a1a;}
+  .deed-head.plain{background:#e9dcb8;}
+  .deed-kind{font-size:9px; letter-spacing:1.5px; text-transform:uppercase; opacity:.85;}
+  .deed-name{font-family:var(--comic); font-weight:700; font-size:15px; line-height:1.05; margin-top:2px;}
+  table.deed-rent{width:100%; border-collapse:collapse; font-size:11.5px; color:#1a1a1a;}
+  .deed-rent td{padding:2px 9px;}
+  .deed-rent td:last-child{text-align:right; font-weight:700; color:var(--cash);}
+  .deed-rent tr:nth-child(even){background:#f1f1f1;}
+  .deed-rent tr.hotel td{border-top:1px solid #bbb; font-weight:700;}
+  .deed-foot{padding:6px 9px; font-size:10.5px; line-height:1.4; border-top:1px solid #ddd; color:#555;}
+  .deed-note{font-style:italic; color:var(--redbar); margin-top:3px;}
+  .deed-owner{padding:5px 8px; font-size:11px; font-weight:700; text-align:center;
+    background:#1a1a1a; color:#fff;}
+  .deed-owner.free{background:var(--cash); color:#fff;}
+
+  /* ---------- Modal (classic) ---------- */
+  #overlay{position:fixed; inset:0; background:rgba(20,12,4,.5); display:none;
+    align-items:center; justify-content:center; z-index:80; backdrop-filter:blur(4px);}
+  .modal{background:linear-gradient(180deg,#f8efd6,#eee0bd);
+    border:2px solid #1c5b43; border-radius:14px; padding:22px; overflow:hidden;
+    width:380px; max-width:92vw;
+    box-shadow:inset 0 0 0 1px #c9a44c, inset 0 0 0 5px rgba(248,239,214,.85), inset 0 0 0 6px rgba(28,91,67,.35), 0 24px 70px -10px rgba(0,0,0,.6);
+    color:var(--ink); font-family:var(--comic);}
+  .modal h3{margin:-22px -22px 18px; font-family:var(--deco); font-weight:700; color:#f3e7c4; font-size:17px;
+    letter-spacing:1.5px; text-transform:uppercase; background:linear-gradient(180deg,#1c5b43,#103a28); padding:14px 18px 12px;
+    text-align:center; border-bottom:4px double #e6c66a; text-shadow:0 1px 0 rgba(0,0,0,.35);}
+  .mbody{font-size:14px; color:#3a2f1c; margin-bottom:18px; line-height:1.55;}
+  .mbody b{color:var(--redbar);}
+  .mbtns{display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;}
+
+  /* setup (classic) */
+  #setup .row{margin:13px 0; display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  #setup label{font-size:14px; color:#3a2f1c; font-weight:700;}
+  select,input[type=text]{font-family:var(--comic); background:#fffdf6;color:#1a1a1a;
+    border:1px solid #b79a5e;border-radius:8px;padding:7px 10px;font-size:14px;}
+  .tokpick{display:flex; gap:10px;}
+  .tokpick .dot{cursor:pointer; width:28px;height:28px; border-radius:50%;}
+  .tokpick .dot.sel{outline:3px solid var(--redbar); outline-offset:2px;}
+  h1.title{width:100%; text-align:center; color:var(--deepred); font-family:var(--deco);
+    font-weight:400; letter-spacing:6px; margin:0 0 6px; font-size:40px;
+    text-shadow:0 2px 0 var(--gold), 0 3px 5px rgba(0,0,0,.25);}
+  .subtitle{text-align:center; color:var(--golddk); font-size:11px; margin-bottom:6px; letter-spacing:5px; font-weight:600;}
+
+  /* Respect users who prefer reduced motion: keep it calm. */
+  @media (prefers-reduced-motion: reduce){
+    body, body::before, body::after, #board, #banner .ribbon, #banner .ribbon::after,
+    .token .tk, .die.roll{ animation:none !important; }
+    body::after{ display:none; }
+  }
+
+  /* ===== Tactical theme — scoped to the launch/lobby screen only (board stays vintage) ===== */
+  #startScreen{
+    background:
+      linear-gradient(rgba(4,9,7,.86), rgba(4,9,7,.93)),
+      repeating-linear-gradient(0deg, rgba(79,224,138,.07) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(90deg, rgba(79,224,138,.07) 0 1px, transparent 1px 40px),
+      radial-gradient(85% 85% at 50% 32%, #0f1d16 0%, #07100b 78%, #040806 100%) !important;
+  }
+  #startScreen .modal, #startScreen .ml-pane{
+    background:linear-gradient(180deg, rgba(15,26,20,.96), rgba(8,14,11,.97)) !important;
+    border:1px solid #2f6b4e !important; border-radius:6px !important;
+    box-shadow:0 0 0 1px rgba(79,224,138,.12), 0 18px 50px -12px rgba(0,0,0,.85), inset 0 0 50px rgba(79,224,138,.04) !important;
+    color:#cfe6d8 !important; font-family:ui-monospace,"Cascadia Code","Consolas",monospace !important;}
+  #startScreen .modal h3, #startScreen .ml-head{
+    background:linear-gradient(180deg,#15281d,#0c1712) !important; color:#56e394 !important;
+    border-bottom:1px solid #2f6b4e !important; border-radius:0 !important;
+    font-family:ui-monospace,"Consolas",monospace !important; letter-spacing:2px !important; text-transform:uppercase !important;
+    text-shadow:0 0 10px rgba(79,224,138,.45) !important;}
+  #startScreen .ml-head .sub{color:#e0b24f !important; text-shadow:none !important;}
+  #startScreen .title{color:#56e394 !important; font-family:ui-monospace,"Consolas",monospace !important; letter-spacing:6px !important;
+    text-shadow:0 0 16px rgba(79,224,138,.5) !important;}
+  #startScreen .subtitle{color:#7fae93 !important; letter-spacing:4px !important;}
+  #startScreen .mbody{color:#cfe6d8 !important;} #startScreen .mbody b{color:#56e394 !important;}
+  #startScreen .ml-namerow label, #startScreen .row label, #startScreen .ml-secttl{color:#8fc7a6 !important;}
+  #startScreen .ml-secttl{letter-spacing:1.5px !important;}
+  #startScreen input, #startScreen select{background:#0a130e !important; border:1px solid #2f6b4e !important; color:#d6f0e2 !important;
+    border-radius:4px !important; font-family:ui-monospace,"Consolas",monospace !important;}
+  #startScreen .btn{background:#13241b !important; border:1px solid #3a8a60 !important; color:#cdeedd !important; box-shadow:none !important;
+    border-radius:4px !important; font-family:ui-monospace,"Consolas",monospace !important; letter-spacing:1px !important; text-transform:uppercase !important;}
+  #startScreen .btn:hover{background:#1b3a28 !important; border-color:#56e394 !important; box-shadow:0 0 12px rgba(79,224,138,.3) !important; filter:none !important;}
+  #startScreen .btn.good{border-color:#56e394 !important; color:#e6fff1 !important;}
+  #startScreen .btn.sec{border-color:#3a7a9a !important; color:#bcd9ea !important;}
+  #startScreen .btn.warn{border-color:#e0b24f !important; color:#f2dca0 !important;}
+  #startScreen .btn:disabled{border-color:#2a3a32 !important; color:#5a6e62 !important; background:#0c140f !important;}
+  #startScreen .ml-tab{background:#0e1813 !important; border:1px solid #2f6b4e !important; color:#7fae93 !important;
+    border-radius:4px !important; font-family:ui-monospace,"Consolas",monospace !important;}
+  #startScreen .ml-tab.active{background:#16402a !important; color:#56e394 !important; border-color:#56e394 !important; box-shadow:0 0 10px rgba(79,224,138,.25) !important;}
+  #startScreen .ml-tab.tycoon{color:#c79a3e !important;}
+  #startScreen .ml-tab.tycoon.active{background:#3a2e0c !important; color:#e8c46a !important; border-color:#e8c46a !important; box-shadow:0 0 10px rgba(224,178,79,.3) !important;}
+  #startScreen .ml-tab.soon{opacity:.4 !important;}
+  #startScreen .ml-sess, #startScreen .pl{background:#0e1813 !important; border:1px solid #244b39 !important; color:#cfe6d8 !important; box-shadow:none !important;}
+  #startScreen .ml-sess .nm, #startScreen .pl .nm{color:#d6f0e2 !important;}
+  #startScreen .ml-sess .meta, #startScreen .ml-empty, #startScreen .pl .loc{color:#6f9684 !important;}
+  #startScreen .ml-sess .cnt, #startScreen .pl .cash{color:#56e394 !important;}
+  #startScreen .ml-chatlog{background:#0a130e !important; color:#bfe0cf !important;}
+  #startScreen .ml-chatlog .cm b{color:#56e394 !important;} #startScreen .ml-chatlog .cm.me b{color:#e0b24f !important;}
+  #startScreen .sess-count{color:#56e394 !important; font-family:ui-monospace,"Consolas",monospace !important; text-shadow:0 0 16px rgba(79,224,138,.5) !important;
+    animation:countpulse 1.6s ease-in-out infinite;}
+  #startScreen .tokpick .dot.sel{outline-color:#56e394 !important;}
+
+  /* ---- make the hub feel alive ---- */
+  #startScreen::before{content:""; position:fixed; left:0; right:0; top:0; height:160px; pointer-events:none; z-index:0;
+    background:linear-gradient(180deg, rgba(86,227,148,0) 0%, rgba(86,227,148,.12) 50%, rgba(86,227,148,0) 100%);
+    animation:scanbeam 6.5s linear infinite;}
+  #startScreen::after{content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:radial-gradient(60% 50% at 50% 36%, rgba(86,227,148,.10), transparent 72%);
+    animation:hudbreathe 5s ease-in-out infinite;}
+  #startScreen .mlobby, #startScreen .modal{position:relative; z-index:1;}
+  #startScreen .ml-head{animation:hudglow 4s ease-in-out infinite;}
+  #startScreen .ml-head .sub::before{content:"\25CF "; color:#56e394; animation:livedot 1.4s steps(1,end) infinite;}
+  #startScreen .ml-tab{transition:transform .12s ease, box-shadow .12s ease;}
+  #startScreen .ml-tab:not(.soon):hover{transform:translateY(-2px);}
+  #startScreen .ml-tab.active{animation:tabglow 2.4s ease-in-out infinite;}
+  #startScreen .ml-sess{transition:transform .12s ease, border-color .12s ease;}
+  #startScreen .ml-sess:hover{transform:translateX(3px); border-color:#56e394 !important;}
+  @keyframes scanbeam{0%{transform:translateY(-180px);}100%{transform:translateY(100vh);}}
+  @keyframes hudbreathe{0%,100%{opacity:.3;}50%{opacity:.85;}}
+  @keyframes hudglow{0%,100%{filter:drop-shadow(0 0 1px rgba(79,224,138,.3));}50%{filter:drop-shadow(0 0 7px rgba(79,224,138,.65));}}
+  @keyframes livedot{0%,60%{opacity:1;}61%,100%{opacity:.15;}}
+  @keyframes tabglow{0%,100%{filter:drop-shadow(0 0 2px rgba(79,224,138,.3));}50%{filter:drop-shadow(0 0 8px rgba(79,224,138,.6));}}
+  @keyframes countpulse{0%,100%{transform:scale(1); filter:drop-shadow(0 0 3px rgba(79,224,138,.4));}50%{transform:scale(1.06); filter:drop-shadow(0 0 12px rgba(79,224,138,.7));}}
+  @media (prefers-reduced-motion: reduce){
+    #startScreen::before, #startScreen::after, #startScreen .ml-head, #startScreen .ml-tab.active,
+    #startScreen .ml-head .sub::before, #startScreen .sess-count{ animation:none !important; }
+    #startScreen::before{ display:none; }
+  }
+
+  /* in-game side windows use the UI font (deco headers keep their face) */
+  #leftPanel .card, #rightPanel .card, #leftPanel .pl, #leftPanel .empty,
+  #leftPanel #assets, #leftPanel #mortgaged, #leftPanel .mcard, #leftPanel .pgroup,
+  #leftPanel .pdetail, #leftPanel .pstack, #leftPanel .slim, #leftPanel .atab,
+  #rightPanel #chatLog, #rightPanel .cmsg, #rightPanel .chatinput, #rightPanel .chatinput input{
+    font-family:var(--ui) !important; }
+
+  /* ===== Modern transparent tactical UI — launch screen (noir photo background) ===== */
+  #startScreen{
+    background:
+      linear-gradient(rgba(10,14,12,.72), rgba(8,11,10,.84)),
+      radial-gradient(85% 70% at 50% 18%, rgba(95,230,176,.10), transparent 60%),
+      url('payday-bg.jpg') center/cover no-repeat,
+      linear-gradient(160deg, #21332f 0%, #182926 52%, #101d1a 100%) !important;
+    background-attachment: fixed, fixed, fixed, fixed !important; }
+  #startScreen::after{ background:radial-gradient(60% 50% at 50% 26%, rgba(120,240,190,.12), transparent 72%) !important; }
+  /* glassmorphic panels (brighter) */
+  #startScreen .ml-pane, #startScreen .modal{
+    background:rgba(34,48,45,.74) !important;
+    -webkit-backdrop-filter:blur(14px) saturate(1.15); backdrop-filter:blur(14px) saturate(1.15);
+    border:1px solid rgba(130,235,190,.36) !important; border-radius:14px !important; position:relative !important;
+    box-shadow:0 0 0 1px rgba(255,255,255,.07), 0 24px 60px -16px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.12) !important;
+    color:#e8f5ef !important; font-family:ui-monospace,"Cascadia Code","Consolas",monospace !important; }
+  #startScreen .ml-pane::before, #startScreen .ml-pane::after, #startScreen .modal::before, #startScreen .modal::after{ content:none !important; }
+  #startScreen .ml-head, #startScreen .modal h3{
+    background:linear-gradient(180deg, rgba(95,230,176,.12), rgba(95,230,176,0)) !important; color:#7df0c0 !important;
+    border-bottom:1px solid rgba(120,220,180,.25) !important; border-radius:0 !important;
+    font-family:ui-monospace,"Consolas",monospace !important; letter-spacing:2px !important; text-transform:uppercase !important;
+    text-shadow:0 0 12px rgba(95,230,176,.4) !important; }
+  #startScreen .ml-head .sub{ color:#bfe9d8 !important; text-shadow:none !important; }
+  #startScreen .title{ color:#7df0c0 !important; text-shadow:0 0 18px rgba(95,230,176,.5) !important; }
+  #startScreen .subtitle, #startScreen .mbody, #startScreen .row label, #startScreen .ml-namerow label, #startScreen .ml-secttl{ color:#9fc4b6 !important; }
+  #startScreen .mbody b{ color:#7df0c0 !important; }
+  #startScreen .ml-secttl{ font-family:ui-monospace,"Consolas",monospace !important; letter-spacing:1.5px !important; font-style:normal; }
+  #startScreen input, #startScreen select{ background:rgba(8,14,14,.6) !important; border:1px solid rgba(120,220,180,.3) !important; color:#d6e8e0 !important;
+    border-radius:7px !important; font-family:ui-monospace,"Consolas",monospace !important; }
+  /* ghost buttons */
+  #startScreen .btn{ background:rgba(95,230,176,.08) !important; border:1px solid rgba(95,230,176,.45) !important; color:#cdfbe6 !important;
+    box-shadow:none !important; border-radius:8px !important; font-family:ui-monospace,"Consolas",monospace !important; letter-spacing:1px !important; text-transform:uppercase !important; }
+  #startScreen .btn:hover{ background:rgba(95,230,176,.2) !important; border-color:#7df0c0 !important; box-shadow:0 0 14px rgba(95,230,176,.35) !important; filter:none !important; }
+  #startScreen .btn.sec{ background:rgba(90,180,230,.08) !important; border-color:rgba(90,180,230,.5) !important; color:#bfe2f5 !important; }
+  #startScreen .btn.warn{ background:rgba(224,178,79,.1) !important; border-color:rgba(224,178,79,.55) !important; color:#f2dca0 !important; }
+  #startScreen .btn:disabled{ background:rgba(255,255,255,.03) !important; border-color:rgba(255,255,255,.12) !important; color:#5f6b66 !important; }
+  #startScreen .ml-tab{ background:rgba(255,255,255,.04) !important; border:1px solid rgba(120,220,180,.22) !important; color:#9fc4b6 !important;
+    border-radius:8px !important; font-family:ui-monospace,"Consolas",monospace !important; }
+  #startScreen .ml-tab.active{ background:rgba(95,230,176,.18) !important; color:#7df0c0 !important; border-color:#7df0c0 !important; box-shadow:0 0 12px rgba(95,230,176,.25) !important; }
+  #startScreen .ml-tab.tycoon{ color:#e8c46a !important; }
+  #startScreen .ml-tab.tycoon.active{ background:rgba(224,178,79,.18) !important; color:#f0d488 !important; border-color:#e8c46a !important; box-shadow:0 0 12px rgba(224,178,79,.3) !important; }
+  #startScreen .ml-sess, #startScreen .pl{ background:rgba(255,255,255,.04) !important; border:1px solid rgba(120,220,180,.16) !important; color:#d6e8e0 !important; box-shadow:none !important; }
+  #startScreen .ml-sess .nm, #startScreen .pl .nm{ color:#e2f3ec !important; }
+  #startScreen .ml-sess .meta, #startScreen .ml-empty{ color:#7f9b90 !important; }
+  #startScreen .ml-sess .cnt, #startScreen .pl .cash{ color:#7df0c0 !important; }
+  #startScreen .ml-chatlog{ background:rgba(8,14,14,.5) !important; color:#bfe0d4 !important; }
+  #startScreen .ml-chatlog .cm b{ color:#7df0c0 !important; } #startScreen .ml-chatlog .cm.me b{ color:#e8c46a !important; }
+  #startScreen .sess-count{ color:#7df0c0 !important; font-family:ui-monospace,"Consolas",monospace !important; text-shadow:0 0 16px rgba(95,230,176,.5) !important; }
+  #startScreen .tokpick .dot.sel{ outline-color:#7df0c0 !important; }
+
+  /* ============================================================
+     ===== VINTAGE BANKNOTE theme — launch / lobby screen =======
+     Defined last so it supersedes the earlier tactical themes.
+     The in-game board keeps its own vintage styling.
+     ============================================================ */
+  #startScreen{
+    background:
+      radial-gradient(135% 100% at 50% -8%, #20583f 0%, #123c2c 50%, #0a2418 100%),
+      repeating-linear-gradient(45deg, rgba(201,164,76,.05) 0 2px, transparent 2px 11px),
+      repeating-linear-gradient(-45deg, rgba(201,164,76,.05) 0 2px, transparent 2px 11px) !important;
+  }
+  #startScreen::before{ content:"" !important; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:radial-gradient(58% 46% at 50% 30%, rgba(230,198,106,.12), transparent 70%) !important; animation:none !important; }
+  #startScreen::after{ content:none !important; }
+  #startScreen .startwrap, #startScreen .mlobby, #startScreen .pdlogo, #startScreen .modal{ position:relative; z-index:1; }
+
+  /* banknote-paper panels: engraved cream stock, gold inner rule, green frame */
+  #startScreen .ml-pane, #startScreen .modal{
+    background:
+      repeating-linear-gradient(0deg, rgba(28,91,67,.045) 0 3px, transparent 3px 7px),
+      linear-gradient(180deg,#f8efd6,#eee0bd) !important;
+    border:2px solid #1c5b43 !important; border-radius:12px !important;
+    -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+    box-shadow:
+      inset 0 0 0 1px #c9a44c,
+      inset 0 0 0 5px rgba(248,239,214,.85),
+      inset 0 0 0 6px rgba(28,91,67,.35),
+      0 16px 40px -14px rgba(0,0,0,.6) !important;
+    color:#243a22 !important; font-family:var(--ui) !important; }
+
+  /* engraved green header band with gold double rule */
+  #startScreen .ml-head, #startScreen .modal h3{
+    background:linear-gradient(180deg,#1c5b43,#103a28) !important; color:#f3e7c4 !important;
+    border-bottom:3px double #e6c66a !important; border-radius:0 !important;
+    font-family:var(--deco) !important; letter-spacing:1.6px !important; text-transform:uppercase !important;
+    text-shadow:0 1px 0 rgba(0,0,0,.35) !important; animation:none !important; }
+  #startScreen .ml-head .sub{ color:#ecd79a !important; text-shadow:none !important; font-family:var(--ui) !important; font-weight:600; }
+  #startScreen .ml-head .sub::before{ content:"" !important; animation:none !important; }
+
+  /* TYCOON = gold premium note */
+  #startScreen .tycoonwin .ml-head{ background:linear-gradient(180deg,#e9cc73,#bd9530) !important; color:#3a2a08 !important;
+    border-bottom-color:#8a6a1f !important; text-shadow:0 1px 0 rgba(255,255,255,.35) !important; }
+
+  /* type */
+  #startScreen .title{ color:#0f3d2c !important; font-family:var(--deco) !important; letter-spacing:5px !important;
+    text-shadow:0 2px 0 #e6c66a, 0 3px 6px rgba(0,0,0,.25) !important; }
+  #startScreen .subtitle{ color:#1c5b43 !important; letter-spacing:5px !important; }
+  #startScreen .pdlogo .sub{ color:#ead79a !important; }
+  #startScreen .mbody{ color:#33401f !important; } #startScreen .mbody b{ color:#8e2b22 !important; }
+  #startScreen .ml-namerow label, #startScreen .row label{ color:#1c5b43 !important; }
+  #startScreen .ml-secttl{ color:#1c5b43 !important; font-family:var(--ui) !important; font-style:normal;
+    letter-spacing:1.4px !important; border-bottom:1px solid rgba(28,91,67,.22) !important; }
+  #startScreen .ml-wallet{ color:#1c5b43 !important; }
+  #startScreen .modedesc, #startScreen .unit{ color:#5d6a45 !important; }
+  #startScreen .ml-msg{ color:#9e2b22 !important; }
+
+  /* inputs */
+  #startScreen input, #startScreen select{ background:#fffdf3 !important; border:1px solid #1c5b43 !important; color:#243a22 !important;
+    border-radius:6px !important; font-family:var(--ui) !important; }
+
+  /* currency-style buttons */
+  #startScreen .btn{ background:linear-gradient(180deg,#f4e8cd,#e6d4a9) !important; border:1.5px solid #1c5b43 !important; color:#143b2a !important;
+    box-shadow:inset 0 0 0 1px rgba(201,164,76,.55), 0 2px 0 rgba(28,91,67,.25) !important; border-radius:7px !important;
+    font-family:var(--ui) !important; font-weight:700 !important; letter-spacing:.5px !important; text-transform:uppercase !important; }
+  #startScreen .btn:hover{ filter:brightness(1.05) !important; box-shadow:inset 0 0 0 1px rgba(201,164,76,.95), 0 3px 0 rgba(28,91,67,.3) !important; }
+  #startScreen .btn.good{ background:linear-gradient(180deg,#2f7d57,#1c5b43) !important; color:#f6eccb !important; border-color:#0f3d2c !important;
+    box-shadow:inset 0 0 0 1px rgba(230,198,106,.55), 0 3px 0 rgba(15,61,44,.4) !important; }
+  #startScreen .btn.warn{ background:linear-gradient(180deg,#e9cc73,#bd9530) !important; color:#3a2a08 !important; border-color:#8a6a1f !important;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.4), 0 3px 0 rgba(120,90,30,.4) !important; }
+  #startScreen .btn.sec{ background:linear-gradient(180deg,#efe3c6,#ddca9d) !important; color:#5a4a22 !important; border-color:#7a6a3a !important; }
+  #startScreen .btn:disabled{ background:#e6ddc4 !important; color:#9a9078 !important; border-color:#b9ad8c !important; box-shadow:none !important; filter:none !important; }
+
+  /* session rows / player rows / chat */
+  #startScreen .ml-sess, #startScreen .pl{ background:#fffdf3 !important; border:1px solid rgba(28,91,67,.3) !important; color:#243a22 !important; box-shadow:0 1px 4px rgba(40,25,10,.12) !important; }
+  #startScreen .ml-sess .nm, #startScreen .pl .nm{ color:#143b2a !important; }
+  #startScreen .ml-sess .meta, #startScreen .ml-empty, #startScreen .pl .loc{ color:#6d7a52 !important; }
+  #startScreen .ml-sess .cnt, #startScreen .pl .cash{ color:#1c7a3f !important; }
+  #startScreen .ml-sess:hover{ border-color:#1c5b43 !important; transform:translateX(2px); }
+  #startScreen .ml-chatlog{ background:#fbf4de !important; color:#33401f !important; }
+  #startScreen .ml-chatlog .cm b{ color:#8e2b22 !important; } #startScreen .ml-chatlog .cm.me b{ color:#1c7a3f !important; }
+  #startScreen .sess-count{ color:#0f3d2c !important; font-family:var(--deco) !important; text-shadow:0 2px 0 #e6c66a !important; animation:none !important; }
+  #startScreen .tokpick .dot.sel{ outline-color:#1c5b43 !important; }
+
+  /* ============================================================
+     ===== EPIC POLISH — refined & classy (banknote palette) =====
+     ============================================================ */
+  /* lobby hero: entrance + slow gold banknote sheen across the logo */
+  @keyframes pdIn{from{opacity:0; transform:translateY(16px) scale(.98);} to{opacity:1; transform:none;}}
+  @keyframes pdSheen{0%{background-position:-140% 0;} 55%,100%{background-position:240% 0;}}
+  #startScreen .pdlogo{ animation:pdIn .65s cubic-bezier(.2,.75,.2,1) both; }
+  #startScreen .pdlogo .ribbon{ position:relative; overflow:hidden; }
+  #startScreen .pdlogo .ribbon::after{ content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(105deg, transparent 40%, rgba(255,247,205,.5) 47%, rgba(255,255,255,.85) 50%, rgba(255,247,205,.5) 53%, transparent 60%);
+    background-size:240% 100%; mix-blend-mode:screen; animation:pdSheen 6s ease-in-out 1s infinite; }
+  #startScreen .mlobby{ animation:pdIn .7s cubic-bezier(.2,.75,.2,1) both .06s; }
+  #startScreen .modewin{ transition:transform .16s ease, box-shadow .16s ease, filter .16s ease; }
+  #startScreen .modewin:hover{ transform:translateY(-3px); }
+  #startScreen .tycoonwin:hover{ filter:drop-shadow(0 8px 20px rgba(201,164,76,.4)); }
+
+  /* board: deeper felt glow + a faint guilloché disc behind the center crest */
+  #board{ box-shadow:
+      inset 0 0 0 3px var(--gold),
+      inset 0 0 0 7px #0f3d2c,
+      inset 0 0 0 9px rgba(201,164,76,.55),
+      0 0 92px 14px rgba(201,164,76,.28),
+      0 36px 92px rgba(0,0,0,.72); }
+
+  /* tokens: soft ground shadow + a gold halo on whoever's turn it is */
+  .token::after{ content:""; position:absolute; left:50%; bottom:-3px; width:26px; height:8px; transform:translateX(-50%);
+    background:radial-gradient(ellipse, rgba(0,0,0,.45), rgba(0,0,0,0) 70%); filter:blur(1px); z-index:-1; pointer-events:none; }
+  .token.cur .tk{ box-shadow:
+      0 5px 9px -2px rgba(0,0,0,.6),
+      0 0 0 2px rgba(201,164,76,.6), 0 0 16px 3px rgba(201,164,76,.5),
+      inset 0 3px 5px rgba(255,255,255,.55), inset 0 -5px 7px rgba(0,0,0,.4), inset 0 0 0 1px rgba(0,0,0,.35); }
+
+  /* dice: a more dramatic tumble that settles */
+  @keyframes tumble2{0%{transform:rotate(0) scale(1);}
+    20%{transform:rotate(-150deg) scale(1.14);}
+    46%{transform:rotate(140deg) scale(.9);}
+    72%{transform:rotate(382deg) scale(1.08);}
+    90%{transform:rotate(352deg) scale(.97);}
+    100%{transform:rotate(360deg) scale(1);}}
+  .die.roll{ animation:tumble2 .56s cubic-bezier(.3,.85,.35,1.15); }
+
+  /* modals: a classy pop-in */
+  @keyframes popIn{from{opacity:0; transform:translateY(10px) scale(.96);} to{opacity:1; transform:none;}}
+  #overlay .modal{ animation:popIn .26s cubic-bezier(.2,.8,.25,1) both; }
+
+  @media (prefers-reduced-motion: reduce){
+    #startScreen .pdlogo, #startScreen .mlobby, #startScreen .pdlogo .ribbon::after,
+    .die.roll, #overlay .modal{ animation:none !important; }
+    #startScreen .modewin:hover{ transform:none; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="leftPanel">
+    <div class="card">
+      <h3>Balance</h3>
+      <div id="balances"></div>
+    </div>
+    <div id="assets"></div>
+    <div id="mortgaged"></div>
+  </div>
+  <div id="board"></div>
+  <div id="rightPanel">
+    <div class="card chatcard">
+      <h3>Table Talk</h3>
+      <div id="chatLog"></div>
+      <div class="chatinput">
+        <input type="text" id="chatInput" placeholder="Say something to the table…" maxlength="120" autocomplete="off">
+        <button class="btn good mini" id="chatSend">Send</button>
+      </div>
+    </div>
+    <button class="btn sec" id="soundBtn" onclick="toggleSound()">Sound: On</button>
+    <button class="btn sec" id="musicBtn" onclick="toggleMusic()">Music: On</button>
+    <button class="btn warn" id="chapter7" onclick="chapter7()">Chapter 7 — Exit</button>
+  </div>
+</div>
+
+<div id="deed"></div>
+<div id="overlay"></div>
+<div id="startScreen"></div>
+
+<script>
+"use strict";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const $ = id => document.getElementById(id);
+
+/* ---------------- Sound (synth via Web Audio, no files) ---------------- */
+let audioCtx = null, soundOn = true;
+function ensureAudio(){
+  try{
+    if(!audioCtx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null; audioCtx = new AC(); }
+    if(audioCtx.state === "suspended") audioCtx.resume();
+  }catch(e){ audioCtx = null; }
+  return audioCtx;
+}
+// a short wooden "tok" as the piece hops onto a tile
+function playStep(){
+  if(!soundOn) return;
+  const ctx = ensureAudio(); if(!ctx) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = "triangle";
+  const base = 300 + Math.random()*120;
+  o.frequency.setValueAtTime(base, t);
+  o.frequency.exponentialRampToValueAtTime(base*0.55, t + 0.09);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.16, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  o.connect(g); g.connect(ctx.destination);
+  o.start(t); o.stop(t + 0.14);
+}
+// a bright cash-register "cha-ching" when a property is bought
+function playBuy(){
+  if(!soundOn) return;
+  const ctx = ensureAudio(); if(!ctx) return;
+  const t = ctx.currentTime;
+  [[0,784],[0.10,1175]].forEach(([dt,f])=>{      // G5 then D6
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(f, t+dt);
+    g.gain.setValueAtTime(0.0001, t+dt);
+    g.gain.exponentialRampToValueAtTime(0.2, t+dt+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dt+0.32);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(t+dt); o.stop(t+dt+0.34);
+  });
+  const o2 = ctx.createOscillator(), g2 = ctx.createGain();   // sparkle overtone
+  o2.type = "sine"; o2.frequency.setValueAtTime(2350, t+0.10);
+  g2.gain.setValueAtTime(0.0001, t+0.10);
+  g2.gain.exponentialRampToValueAtTime(0.07, t+0.11);
+  g2.gain.exponentialRampToValueAtTime(0.0001, t+0.40);
+  o2.connect(g2); g2.connect(ctx.destination);
+  o2.start(t+0.10); o2.stop(t+0.42);
+}
+// a clattering rattle of dice tumbling
+function playDice(){
+  if(!soundOn) return;
+  const ctx = ensureAudio(); if(!ctx) return;
+  const t = ctx.currentTime;
+  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate*0.4), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for(let i=0;i<data.length;i++) data[i] = Math.random()*2-1;   // white noise
+  for(let k=0;k<7;k++){                                         // several quick clatters
+    const dt = k*0.045 + Math.random()*0.02;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const bp = ctx.createBiquadFilter(); bp.type="bandpass";
+    bp.frequency.value = 1400 + Math.random()*2000; bp.Q.value = 0.7;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t+dt);
+    g.gain.exponentialRampToValueAtTime(0.10 + Math.random()*0.06, t+dt+0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dt+0.05);
+    src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+    src.start(t+dt, Math.random()*0.2, 0.06);
+  }
+}
+function toggleSound(){
+  soundOn = !soundOn;
+  const b = $("soundBtn"); if(b) b.textContent = soundOn ? "Sound: On" : "Sound: Off";
+  if(soundOn){ ensureAudio(); playStep(); }
+}
+
+/* ---------------- Ambient 16-bit soundtrack (generative, looping) ---------------- */
+let musicOn = true, musicGain = null, musicTimer = null, musicStep = 0, nextStepTime = 0;
+const MUSIC_STEP = 0.5;   // seconds per step (16s loop, 4 chords)
+const M_CHORDS = [        // soft pad chords (Cmaj – Am – Fmaj – G)
+  [261.63, 329.63, 392.00],
+  [220.00, 261.63, 329.63],
+  [174.61, 261.63, 349.23],
+  [196.00, 246.94, 392.00],
+];
+const M_BASS = [130.81, 110.00, 87.31, 98.00];
+const M_MEL = [           // gentle pentatonic melody, null = rest (32 steps)
+  523.25, null, 659.25, null,  587.33, null, null, 392.00,
+  440.00, null, 523.25, null,  392.00, null, 329.63, null,
+  349.23, null, 440.00, null,  523.25, null, null, 587.33,
+  392.00, null, 493.88, null,  392.00, null, null, null,
+];
+function m_pad(freq, t, dur, type, vol){
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type || "triangle"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 1.0);   // slow swell
+  g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(musicGain);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function m_lead(freq, t){
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = "square"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+  o.connect(g); g.connect(musicGain);
+  o.start(t); o.stop(t + 0.5);
+}
+function m_scheduleStep(step, t){
+  if(!audioCtx || !musicGain) return;
+  const chord = Math.floor(step/8) % M_CHORDS.length;
+  if(step % 8 === 0){
+    M_CHORDS[chord].forEach(f => m_pad(f, t, 4.2, "triangle", 0.15));
+    m_pad(M_BASS[chord], t, 4.0, "triangle", 0.16);
+  }
+  const mf = M_MEL[step % M_MEL.length];
+  if(mf) m_lead(mf, t);
+}
+function m_scheduler(){
+  if(!audioCtx) return;
+  while(nextStepTime < audioCtx.currentTime + 0.15){
+    m_scheduleStep(musicStep, nextStepTime);
+    musicStep = (musicStep + 1) % M_MEL.length;
+    nextStepTime += MUSIC_STEP;
+  }
+}
+function startMusic(){
+  const ctx = ensureAudio(); if(!ctx || !musicOn || musicTimer) return;
+  if(!musicGain){
+    musicGain = ctx.createGain(); musicGain.gain.value = 0.0001;
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2200; lp.Q.value = 0.3;
+    musicGain.connect(lp); lp.connect(ctx.destination);
+  }
+  const t = ctx.currentTime;
+  musicGain.gain.cancelScheduledValues(t);
+  musicGain.gain.setValueAtTime(Math.max(0.0001, musicGain.gain.value), t);
+  musicGain.gain.linearRampToValueAtTime(0.13, t + 2.5);   // gentle fade-in
+  musicStep = 0; nextStepTime = t + 0.1;
+  musicTimer = setInterval(m_scheduler, 60);
+}
+function stopMusic(){
+  if(musicTimer){ clearInterval(musicTimer); musicTimer = null; }
+  if(musicGain && audioCtx){
+    const t = audioCtx.currentTime;
+    musicGain.gain.cancelScheduledValues(t);
+    musicGain.gain.setValueAtTime(musicGain.gain.value, t);
+    musicGain.gain.linearRampToValueAtTime(0.0001, t + 1.2);
+  }
+}
+function toggleMusic(){
+  musicOn = !musicOn;
+  const b = $("musicBtn"); if(b) b.textContent = musicOn ? "Music: On" : "Music: Off";
+  if(musicOn) startMusic(); else stopMusic();
+}
+
+/* ---------------- Board data ---------------- */
+const C = {Brown:"var(--brown)",["Light Blue"]:"var(--lblue)",Pink:"var(--pink)",
+  Orange:"var(--orange)",Red:"var(--red)",Yellow:"var(--yellow)",Green:"var(--green)",
+  ["Dark Blue"]:"var(--dblue)"};
+const LIGHTTXT = ["Yellow","Light Blue"];
+const GROUP_SIZE = {Brown:2,"Light Blue":3,Pink:3,Orange:3,Red:3,Yellow:3,Green:3,"Dark Blue":2};
+const RR_POS = [5,15,25,35], UTIL_POS = [12,28];
+
+const BOARD = [
+ {n:"GO", t:"go"},
+ {n:"Mediterranean Ave", t:"prop", g:"Brown", price:60, rent:[2,10,30,90,160,250], house:50},
+ {n:"Community Chest", t:"chest"},
+ {n:"Baltic Ave", t:"prop", g:"Brown", price:60, rent:[4,20,60,180,320,450], house:50},
+ {n:"Income Tax", t:"tax", amt:200},
+ {n:"Reading RR", t:"rr", price:200},
+ {n:"Oriental Ave", t:"prop", g:"Light Blue", price:100, rent:[6,30,90,270,400,550], house:50},
+ {n:"Chance", t:"chance"},
+ {n:"Vermont Ave", t:"prop", g:"Light Blue", price:100, rent:[6,30,90,270,400,550], house:50},
+ {n:"Connecticut Ave", t:"prop", g:"Light Blue", price:120, rent:[8,40,100,300,450,600], house:50},
+ {n:"Jail", t:"jail"},
+ {n:"St. Charles Pl", t:"prop", g:"Pink", price:140, rent:[10,50,150,450,625,750], house:100},
+ {n:"Electric Co", t:"util", price:150},
+ {n:"States Ave", t:"prop", g:"Pink", price:140, rent:[10,50,150,450,625,750], house:100},
+ {n:"Virginia Ave", t:"prop", g:"Pink", price:160, rent:[12,60,180,500,700,900], house:100},
+ {n:"Pennsylvania RR", t:"rr", price:200},
+ {n:"St. James Pl", t:"prop", g:"Orange", price:180, rent:[14,70,200,550,750,950], house:100},
+ {n:"Community Chest", t:"chest"},
+ {n:"Tennessee Ave", t:"prop", g:"Orange", price:180, rent:[14,70,200,550,750,950], house:100},
+ {n:"New York Ave", t:"prop", g:"Orange", price:200, rent:[16,80,220,600,800,1000], house:100},
+ {n:"Free Parking", t:"free"},
+ {n:"Kentucky Ave", t:"prop", g:"Red", price:220, rent:[18,90,250,700,875,1050], house:150},
+ {n:"Chance", t:"chance"},
+ {n:"Indiana Ave", t:"prop", g:"Red", price:220, rent:[18,90,250,700,875,1050], house:150},
+ {n:"Illinois Ave", t:"prop", g:"Red", price:240, rent:[20,100,300,750,925,1100], house:150},
+ {n:"B&O RR", t:"rr", price:200},
+ {n:"Atlantic Ave", t:"prop", g:"Yellow", price:260, rent:[22,110,330,800,975,1150], house:150},
+ {n:"Ventnor Ave", t:"prop", g:"Yellow", price:260, rent:[22,110,330,800,975,1150], house:150},
+ {n:"Water Works", t:"util", price:150},
+ {n:"Marvin Gardens", t:"prop", g:"Yellow", price:280, rent:[24,120,360,850,1025,1200], house:150},
+ {n:"Go To Jail", t:"gotojail"},
+ {n:"Pacific Ave", t:"prop", g:"Green", price:300, rent:[26,130,390,900,1100,1275], house:200},
+ {n:"North Carolina Ave", t:"prop", g:"Green", price:300, rent:[26,130,390,900,1100,1275], house:200},
+ {n:"Community Chest", t:"chest"},
+ {n:"Pennsylvania Ave", t:"prop", g:"Green", price:320, rent:[28,150,450,1000,1200,1400], house:200},
+ {n:"Short Line RR", t:"rr", price:200},
+ {n:"Chance", t:"chance"},
+ {n:"Park Place", t:"prop", g:"Dark Blue", price:350, rent:[35,175,500,1100,1300,1500], house:200},
+ {n:"Luxury Tax", t:"tax", amt:100},
+ {n:"Boardwalk", t:"prop", g:"Dark Blue", price:400, rent:[50,200,600,1400,1700,2000], house:200},
+];
+
+const CHANCE = [
+ ["Advance to GO. Collect $200.","goto",0],
+ ["Advance to Illinois Ave. If you pass GO, collect $200.","goto",24],
+ ["Advance to St. Charles Place. If you pass GO, collect $200.","goto",11],
+ ["Advance to nearest Utility. Pay 10x dice if owned, else may buy.","nutil",0],
+ ["Advance to nearest Railroad. Pay double rent if owned, else may buy.","nrr",0],
+ ["Advance to nearest Railroad. Pay double rent if owned, else may buy.","nrr",0],
+ ["Bank pays you a dividend of $50.","collect",50],
+ ["Get Out of Jail Free. Keep this card.","jailcard",0],
+ ["Go back 3 spaces.","back",3],
+ ["Go directly to Jail. Do not pass GO.","jail",0],
+ ["Make general repairs: $25/house, $100/hotel.","repairs",[25,100]],
+ ["Speeding fine. Pay $15.","pay",15],
+ ["Take a trip to Reading Railroad. If you pass GO, collect $200.","goto",5],
+ ["Advance to Boardwalk.","goto",39],
+ ["Elected Chairman of the Board. Pay each player $50.","payeach",50],
+ ["Your building loan matures. Collect $150.","collect",150],
+];
+const CHEST = [
+ ["Advance to GO. Collect $200.","goto",0],
+ ["Bank error in your favour. Collect $200.","collect",200],
+ ["Doctor's fee. Pay $50.","pay",50],
+ ["From sale of stock you get $50.","collect",50],
+ ["Get Out of Jail Free. Keep this card.","jailcard",0],
+ ["Go directly to Jail. Do not pass GO.","jail",0],
+ ["Holiday fund matures. Receive $100.","collect",100],
+ ["Income tax refund. Collect $20.","collect",20],
+ ["It is your birthday. Collect $10 from every player.","collecteach",10],
+ ["Life insurance matures. Collect $100.","collect",100],
+ ["Pay hospital fees of $100.","pay",100],
+ ["Pay school fees of $50.","pay",50],
+ ["Receive $25 consultancy fee.","collect",25],
+ ["Street repairs: $40/house, $115/hotel.","repairs",[40,115]],
+ ["Won second prize in a beauty contest. Collect $10.","collect",10],
+ ["You inherit $100.","collect",100],
+];
+
+const PCOLORS = ["#d4191d","#0a6cb6","#22a45c","#7a3fb0"];
+
+/* corner / square icons (inline SVG) */
+const ICONS = {
+  // GO: bold travel arrow
+  go:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><path d="M11 5l-7 7 7 7"/></svg>`,
+  // Jail: cell window with bars
+  jail:`<svg viewBox="0 0 24 24" fill="none" stroke="#3a2c14" stroke-width="2.2" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8 4.5v15M12 4.5v15M16 4.5v15"/></svg>`,
+  // Free Parking: a tidy car with wheels
+  car:`<svg viewBox="0 0 24 24"><path fill="#7a1417" d="M4.2 12.3l1.5-4.1A2.6 2.6 0 0 1 8.2 6.5h7.6a2.6 2.6 0 0 1 2.5 1.7l1.5 4.1c.9.2 1.5 1 1.5 1.95V16.5a1 1 0 0 1-1 1h-1.2a2 2 0 0 1-3.86 0H8.16a2 2 0 0 1-3.86 0H3.2a1 1 0 0 1-1-1v-2.25c0-.95.6-1.75 1.5-1.95zM6.5 11.3h11l-1-2.8a1 1 0 0 0-.94-.66H8.44a1 1 0 0 0-.94.66z"/><circle cx="7.1" cy="16.4" r="1.45" fill="#fff"/><circle cx="16.9" cy="16.4" r="1.45" fill="#fff"/></svg>`,
+  // Go To Jail: handcuffs
+  gotojail:`<svg viewBox="0 0 24 24" fill="none" stroke="#7a1417" stroke-width="2.3" stroke-linecap="round"><circle cx="7" cy="15" r="4"/><circle cx="17" cy="15" r="4"/><path d="M7 11V8a2 2 0 0 1 2-2M17 11V8a2 2 0 0 0-2-2M11 7h2"/></svg>`,
+  // Chance: orange roundel badge with a bold question mark
+  chance:`<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#ef8a1e" stroke="#a85800" stroke-width="2"/><circle cx="24" cy="24" r="17.5" fill="none" stroke="#ffe1b0" stroke-width="1.4" opacity=".75"/><path d="M16.6 18.6a7.4 7.4 0 1 1 11.2 6.7c-2.1 1.3-3.2 2.4-3.2 4.7v.7h-5v-1c0-3.6 1.9-5.4 4.1-6.7 1.5-.9 2.1-1.6 2.1-3a3.3 3.3 0 0 0-6.6 0z" fill="#fff7e9"/><circle cx="22.3" cy="36.2" r="3.1" fill="#fff7e9"/></svg>`,
+  // Community Chest: treasure chest
+  chest:`<svg viewBox="0 0 24 24" fill="none" stroke="#2f6ea8" stroke-width="2" stroke-linejoin="round"><path d="M4 10.5h16V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 10.5l1.6-3.7A1.6 1.6 0 0 1 7.1 5.8h9.8a1.6 1.6 0 0 1 1.5 1L20 10.5"/><path d="M4 13.2h16"/><rect x="10.4" y="11.8" width="3.2" height="3.6" rx=".5" fill="#2f6ea8" stroke="none"/></svg>`,
+  // Tax: faceted gem / diamond
+  tax:`<svg viewBox="0 0 24 24" fill="none" stroke="#5a4a2c" stroke-width="2" stroke-linejoin="round"><path d="M6 4.5h12l3 5-9 10.5L3 9.5z"/><path d="M3 9.5h18M9 4.5l-3 5 6 10.5M15 4.5l3 5-6 10.5"/></svg>`,
+};
+
+/* ---------------- State ---------------- */
+let S = null;
+let cells = [];
+let tokenEls = [];
+
+function gridPos(i){
+  if(i===0) return {r:11,c:11};
+  if(i>=1 && i<=9) return {r:11,c:11-i};
+  if(i===10) return {r:11,c:1};
+  if(i>=11 && i<=19) return {r:21-i,c:1};
+  if(i===20) return {r:1,c:1};
+  if(i>=21 && i<=29) return {r:1,c:i-19};
+  if(i===30) return {r:1,c:11};
+  return {r:i-29,c:11};
+}
+
+/* ---------------- Build board DOM ---------------- */
+function buildBoard(){
+  const b = $("board");
+  b.innerHTML = "";
+  cells = [];
+  for(let i=0;i<40;i++){
+    const sq = BOARD[i];
+    const {r,c} = gridPos(i);
+    const el = document.createElement("div");
+    el.className = "space";
+    el.style.gridRow = r; el.style.gridColumn = c;
+    if(sq.t==="go"){
+      el.classList.add("corner","go");
+      el.innerHTML = `<div class="cc"><small>Collect 200</small><div class="big">GO</div><div class="arrow">${ICONS.go}</div></div>`;
+    } else if(sq.t==="jail"){
+      el.classList.add("corner");
+      el.innerHTML = `<div class="cc">${ICONS.jail}<div class="big" style="font-size:11px">In Jail</div><small>Just Visiting</small></div>`;
+    } else if(sq.t==="free"){
+      el.classList.add("corner");
+      el.innerHTML = `<div class="cc">${ICONS.car}<div class="big" style="font-size:11px">Free</div><small>Parking</small></div>`;
+    } else if(sq.t==="gotojail"){
+      el.classList.add("corner");
+      el.innerHTML = `<div class="cc">${ICONS.gotojail}<div class="big" style="font-size:11px;color:#7a1417">Go To Jail</div></div>`;
+    } else {
+      const price = sq.price ? ""+sq.price : (sq.t==="tax" ? "Pay "+sq.amt : "");
+      let face = "";
+      if(sq.t==="prop"){
+        face = `<div class="obar" style="background:${C[sq.g]}"><div class="houses"></div></div>`+
+               `<div class="ftext"><div class="nm">${sq.n}</div><div class="pr">${price}</div></div>`+
+               `<div class="obanner"></div>`+
+               `<div class="evict"><div class="note"><div class="hd">Owned by</div><div class="big">THE BANK</div><div class="by">repossessed property</div></div></div>`;
+      } else if(sq.t==="rr"){
+        face = `<div class="obar" style="background:var(--rr)"></div>`+
+               `<div class="ftext"><div class="nm" style="text-align:center">${sq.n}</div>`+
+                 `<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M6 5h6.5a3 3 0 0 1 3 3v3H19a1.5 1.5 0 0 1 1.5 1.5V16H6z"/><path d="M6 5v11"/><path d="M9 8.5h3.5"/><circle cx="9" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/><path d="M3.5 9.5H6"/></svg></div>`+
+                 `<div class="pr" style="text-align:center">${price}</div></div>`+
+               `<div class="obanner"></div>`+
+               `<div class="evict"><div class="note"><div class="hd">Owned by</div><div class="big">THE BANK</div><div class="by">repossessed property</div></div></div>`;
+      } else if(sq.t==="util"){
+        const ic = i===12
+          ? `<svg viewBox="0 0 24 24" fill="#e0a51a" stroke="#a06b00" stroke-width="1"><path d="M13 2L5 14h5l-1 8 8-12h-5l1-8z"/></svg>`
+          : `<svg viewBox="0 0 24 24" fill="none" stroke="#2f6ea8" stroke-width="1.6"><path d="M12 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z"/></svg>`;
+        face = `<div class="obar" style="background:var(--util)"></div>`+
+               `<div class="ftext"><div class="nm" style="text-align:center">${sq.n}</div>`+
+                 `<div class="icon">${ic}</div>`+
+                 `<div class="pr" style="text-align:center">${price}</div></div>`+
+               `<div class="obanner"></div>`+
+               `<div class="evict"><div class="note"><div class="hd">Owned by</div><div class="big">THE BANK</div><div class="by">repossessed property</div></div></div>`;
+      } else if(sq.t==="chance"){
+        face = `<div class="ftext" style="justify-content:center;text-align:center"><div class="nm" style="color:#c2700f">Chance</div><div class="icon chanceic">${ICONS.chance}</div></div>`;
+      } else if(sq.t==="chest"){
+        face = `<div class="ftext" style="justify-content:center;text-align:center"><div class="nm" style="color:#2f6ea8">Community Chest</div><div class="icon">${ICONS.chest}</div></div>`;
+      } else if(sq.t==="tax"){
+        face = `<div class="ftext" style="justify-content:center;text-align:center"><div class="nm">${sq.n}</div><div class="icon">${ICONS.tax}</div><div class="pr" style="margin-top:4px">${price}</div></div>`;
+      }
+      el.innerHTML = `<div class="face">${face}</div>`;
+      const edge = (i>=1&&i<=9)?"edge-bottom":(i>=11&&i<=19)?"edge-left":(i>=21&&i<=29)?"edge-top":"edge-right";
+      el.classList.add(edge);
+    }
+    // deed hover
+    el.addEventListener("mouseenter", ()=>showDeed(i));
+    el.addEventListener("mouseleave", hideDeed);
+    el.addEventListener("click", ()=>onTileClick(i));
+    b.appendChild(el);
+    cells.push(el);
+  }
+  // center
+  const center = document.createElement("div");
+  center.id = "center";
+  center.innerHTML =
+    `<div class="deck chance"><small>Chance</small><span class="q">?</span></div>`+
+    `<div class="deck chest"><small>Community</small><small>Chest</small><span class="q">&#9733;</span></div>`+
+    `<div id="banner" class="pdlogo"><div class="ribbon">RENT DAY</div><div class="sub">VINTAGE EDITION</div></div>`+
+    `<div id="turnInfo"></div>`+
+    `<div id="dice"><div class="die" id="d1"></div><div class="die" id="d2"></div></div>`+
+    `<div id="rollNote"></div>`+
+    `<div id="centerBtns">
+        <button class="btn good" id="rollBtn">Roll Dice</button>
+        <button class="btn sec" id="endBtn">End Turn</button>
+     </div>`;
+  b.appendChild(center);
+  setDie("d1",0); setDie("d2",0);
+  // clicking the dice rolls (when it's your turn and rolling is allowed)
+  const diceEl=$("dice");
+  if(diceEl){ diceEl.onclick=()=>{ const rb=$("rollBtn"); if(rb && !rb.disabled) rb.click(); }; diceEl.title="Click to roll"; }
+}
+
+function buildTokens(){
+  const b = $("board");
+  tokenEls = [];
+  S.players.forEach(p=>{
+    const t = document.createElement("div");
+    t.className = "token";
+    t.innerHTML = `<div class="tk" style="background-color:${p.color}"></div>`;
+    b.appendChild(t);
+    tokenEls[p.id] = t;
+  });
+  positionTokens(false);
+}
+
+/* ---------------- Helpers ---------------- */
+const players = () => S.players;
+const cur = () => S.players[S.current];
+const active = () => S.players.filter(p=>!p.bankrupt);
+const ownerId = pos => (S && (pos in S.owner)) ? S.owner[pos] : null;
+const ownerOf = pos => { const id = ownerId(pos); return id===null?null:S.players[id]; };
+const houses = pos => (S && S.houses[pos])||0;
+const isMort = pos => !!S && S.mortgaged.has(pos);
+// the colour of a tile (property group / railroad / utility), for the ownership bookmark
+function tileColor(pos){
+  const sq=BOARD[pos];
+  if(sq.t==="prop") return {bg:C[sq.g], light:LIGHTTXT.includes(sq.g)};
+  if(sq.t==="rr")   return {bg:"var(--rr)",   light:false};
+  if(sq.t==="util") return {bg:"var(--util)", light:true};
+  return {bg:"#8a8a8a", light:false};
+}
+const groupPositions = g => BOARD.map((s,i)=>s.g===g?i:-1).filter(i=>i>=0);
+function ownsMonopoly(p,g){ return groupPositions(g).every(pos=>ownerId(pos)===p.id); }
+const countRR = p => RR_POS.filter(pos=>ownerId(pos)===p.id).length;
+const countUtil = p => UTIL_POS.filter(pos=>ownerId(pos)===p.id).length;
+const initialOf = p => (p.name.trim().charAt(0) || String(p.id+1)).toUpperCase();
+const fmt = n => Math.round(n).toLocaleString("en-US");
+function netWorthJS(p){
+  let t=p.cash;
+  for(const pos of p.props){ const sq=BOARD[pos];
+    t += isMort(pos) ? Math.floor(sq.price/2) : sq.price;
+    if(sq.t==="prop") t += houses(pos)*sq.house;
+  }
+  return t;
+}
+
+function rentFor(pos, roller, dice, mult=1, util10=false){
+  const sq = BOARD[pos]; const o = ownerOf(pos);
+  if(!o || o.id===roller.id || isMort(pos)) return 0;
+  if(sq.t==="prop"){
+    const h = houses(pos);
+    if(h===0){ let base=sq.rent[0]; if(ownsMonopoly(o,sq.g)) base*=2; return base; }
+    return sq.rent[h];
+  }
+  if(sq.t==="rr"){ const n=countRR(o); const base = n>0?25*Math.pow(2,n-1):0; return base*mult; }
+  if(sq.t==="util"){ if(util10) return 10*dice; const n=countUtil(o); return (n===2?10:4)*dice; }
+  return 0;
+}
+
+/* ---------------- Logging & render ---------------- */
+function log(msg){
+  if(S){ S.log.push(msg); if(S.log.length>300) S.log.shift(); }
+  chatAdd({type:"system", text:msg});
+}
+function setTurnInfo(t){ const el=$("turnInfo"); if(el) el.textContent=t; }
+function setNote(t){ const el=$("rollNote"); if(el) el.textContent=t||""; }
+
+/* ---------------- Table Talk (chat + banter) ---------------- */
+const BANTER = {
+  buy:   ["Mine now.","Adding to the empire.","A wise investment.","I'll take that one.","Don't mind if I do.","Another piece of the board."],
+  rent:  ["Cha-ching!","Thank you kindly.","Rent's due, pay up!","Business is booming.","Money money money.","That'll do nicely."],
+  jail:  ["Ugh, jail again.","I'll be out in no time.","This is fine...","Worth every penny.","Lock me up, I'll be back."],
+  reply: ["Bold words.","We'll see about that.","Ha! Keep dreaming.","You're going down.","Talk is cheap, friend.","Focus on the game.","Big talk for a small wallet.","Is that a threat?","Cute."],
+  win:   ["GG, everyone.","Told you so.","The empire is complete.","Better luck next time!"]
+};
+function chatAdd(m){
+  if(!S) return;
+  S.chat = S.chat || [];
+  S.chat.push(m);
+  if(S.chat.length>300) S.chat.shift();
+  renderChat();
+}
+function renderChat(){
+  const box=$("chatLog"); if(!box || !S) return;
+  box.innerHTML = (S.chat||[]).slice(-90).map(m=>{
+    if(m.type==="system") return `<div class="cmsg sys">${m.text}</div>`;
+    const p=S.players[m.who]; if(!p) return "";
+    return `<div class="cmsg talk${p.isAI?"":" me"}"><span class="cname" style="color:${p.color}">${p.name}&gt;</span>${m.text}</div>`;
+  }).join("");
+  box.scrollTop = box.scrollHeight;
+}
+function aiSay(player, cat, prob=0.5){
+  if(!player || !player.isAI || player.bankrupt) return;
+  if(Math.random()>prob) return;
+  const lines=BANTER[cat]; if(!lines) return;
+  chatAdd({type:"msg", who:player.id, text:lines[Math.floor(Math.random()*lines.length)]});
+}
+function sendChat(){
+  const inp=$("chatInput"); if(!inp || !S) return;
+  const t=inp.value.trim(); if(!t) return;
+  const me=S.players.find(p=>!p.isAI);
+  if(me && !me.bankrupt) chatAdd({type:"msg", who:me.id, text:t});
+  inp.value="";
+  const ais=active().filter(p=>p.isAI);
+  if(ais.length){ const r=ais[Math.floor(Math.random()*ais.length)]; setTimeout(()=>aiSay(r,"reply",0.85), 500); }
+}
+
+const PIPS = {0:[],1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function setDie(id, val){
+  const el=$(id); if(!el) return;
+  let html=""; for(let i=0;i<9;i++) html+= PIPS[val].includes(i)?'<b></b>':'<span></span>';
+  el.innerHTML=html;
+}
+
+function render(){ renderBoardState(); renderPanel(); positionTokens(false); }
+function renderPanel(){ renderPlayers(); renderMyProps(); renderMortgaged(); }
+function renderBoardState(){
+  for(let i=0;i<40;i++){
+    const sq=BOARD[i]; if(["go","jail","free","gotojail"].includes(sq.t)) continue;
+    const el=cells[i];
+    el.classList.toggle("mort", isMort(i));
+    const ob=el.querySelector(".obanner");
+    if(ob){ const o=ownerOf(i);
+      if(o){ ob.style.display="flex"; ob.style.background=o.color; ob.textContent=""; }
+      else { ob.style.display="none"; ob.textContent=""; } }
+    const hd=el.querySelector(".houses");
+    if(hd){ hd.innerHTML=""; const h=houses(i);
+      if(h===5){ const p=document.createElement("div"); p.className="pip hotel"; hd.appendChild(p); }
+      else for(let k=0;k<h;k++){ const p=document.createElement("div"); p.className="pip"; hd.appendChild(p);} }
+  }
+  if(S && !S.tradeOpen && allPropertiesOwned()){
+    S.tradeOpen=true;
+    log("Every property is owned! On your turn, click a rival's property to make a buyout offer.");
+  }
+}
+function cellCenter(pos){ const c=cells[pos]; return {x:c.offsetLeft+c.offsetWidth/2, y:c.offsetTop+c.offsetHeight/2}; }
+function positionTokens(animate){
+  if(!S || !tokenEls.length) return;
+  const byPos={};
+  S.players.forEach(p=>{ if(!p.bankrupt){ (byPos[p.pos]=byPos[p.pos]||[]).push(p); } });
+  S.players.forEach(p=>{
+    const el=tokenEls[p.id]; if(!el) return;
+    if(p.bankrupt){ el.style.display="none"; return; }
+    el.style.display="block";
+    el.classList.toggle("cur", p.id===S.current);   // highlight the player whose turn it is
+    const list=byPos[p.pos]; const idx=list.indexOf(p); const nn=list.length;
+    const ctr=cellCenter(p.pos);
+    const cols=Math.ceil(Math.sqrt(nn));
+    const rows=Math.ceil(nn/cols);
+    const ox=((idx%cols)-(cols-1)/2)*18;
+    const oy=(Math.floor(idx/cols)-(rows-1)/2)*18;
+    el.style.transition = animate ? "left .16s ease, top .16s ease" : "none";
+    el.style.left=(ctr.x+ox-17)+"px";
+    el.style.top=(ctr.y+oy-17)+"px";
+  });
+}
+function hop(p){ const el=tokenEls[p.id]; if(!el) return; const i=el.firstChild;
+  if(i && i.animate){ i.animate([{transform:'translateY(0)'},{transform:'translateY(-9px)'},{transform:'translateY(0)'}],{duration:160,easing:'ease-out'}); } }
+// fly a burst of "XNT" coins from the payer's token to the payee's token
+function flyCoins(fromId, toId, amount){
+  const f=tokenEls[fromId], t=tokenEls[toId];
+  if(!f||!t) return;
+  const fr=f.getBoundingClientRect(), tr=t.getBoundingClientRect();
+  if(!fr.width||!tr.width) return;                       // token hidden -> skip
+  const sx=fr.left+fr.width/2, sy=fr.top+fr.height/2;
+  const ex=tr.left+tr.width/2, ey=tr.top+tr.height/2;
+  const n=Math.max(3, Math.min(8, Math.round(amount/80)+2));
+  for(let i=0;i<n;i++){
+    const c=document.createElement("div"); c.className="coin"; c.textContent="XNT";
+    c.style.left=(sx-15)+"px"; c.style.top=(sy-15)+"px";
+    document.body.appendChild(c);
+    const lift=-(28+Math.random()*34), spread=(Math.random()*54-27);
+    if(c.animate){
+      const an=c.animate([
+        {transform:"translate(0,0) scale(.5) rotate(0deg)", opacity:0},
+        {transform:`translate(${spread}px,${lift}px) scale(1) rotate(180deg)`, opacity:1, offset:.3},
+        {transform:`translate(${ex-sx}px,${ey-sy}px) scale(.85) rotate(360deg)`, opacity:1, offset:.92},
+        {transform:`translate(${ex-sx}px,${ey-sy}px) scale(.25) rotate(420deg)`, opacity:0}
+      ], {duration:850, delay:i*55, easing:"cubic-bezier(.45,0,.25,1)", fill:"forwards"});
+      an.onfinish=()=>c.remove(); an.oncancel=()=>c.remove();
+    } else { setTimeout(()=>c.remove(), 50); }
+  }
+  // floating numbers so you can see exactly how much is paid / received
+  floatAmt(sx, sy, "-"+fmt(amount), "out");
+  floatAmt(ex, ey, "+"+fmt(amount), "in");
+}
+// a single rising "+/-amount" label that floats up and fades
+function floatAmt(x, y, text, kind){
+  const el=document.createElement("div");
+  el.className="payamt "+kind; el.textContent=text;
+  el.style.left=x+"px"; el.style.top=y+"px";
+  el.style.transform="translate(-50%,-50%)";
+  document.body.appendChild(el);
+  if(el.animate){
+    const an=el.animate([
+      {transform:"translate(-50%,-10%) scale(.6)", opacity:0, offset:0},
+      {transform:"translate(-50%,-120%) scale(1)", opacity:1, offset:.25},
+      {transform:"translate(-50%,-180%) scale(1)", opacity:1, offset:.8},
+      {transform:"translate(-50%,-260%) scale(.9)", opacity:0, offset:1}
+    ], {duration:1300, easing:"cubic-bezier(.25,.6,.2,1)", fill:"forwards"});
+    an.onfinish=()=>el.remove(); an.oncancel=()=>el.remove();
+  } else { setTimeout(()=>el.remove(), 60); }
+}
+// celebrate a property purchase: a burst of banknotes + gold flash on the tile
+function celebrateBuy(pos){
+  playBuy();   // purchase chime (plays regardless of motion preference)
+  const cell = cells[pos]; if(!cell) return;
+  if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const r = cell.getBoundingClientRect();
+  if(!r.width) return;
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  // gold flash on the tile itself
+  cell.classList.remove("justbought"); void cell.offsetWidth; cell.classList.add("justbought");
+  setTimeout(()=>cell.classList.remove("justbought"), 1300);
+  // a fan of banknotes erupting from the tile
+  const DEN = [500,100,50,20,10,5];
+  const notes = 16;
+  for(let i=0;i<notes;i++){
+    const bill=document.createElement("div"); bill.className="bill";
+    bill.innerHTML=`<span class="den">${DEN[i%DEN.length]}</span>`;
+    bill.style.left=(cx-25)+"px"; bill.style.top=(cy-14)+"px";
+    document.body.appendChild(bill);
+    const ang = -Math.PI/2 + (Math.random()*2-1)*1.15;     // mostly upward, fanned
+    const dist = 70 + Math.random()*150;
+    const bx = Math.cos(ang)*dist;
+    const peak = -(60 + Math.random()*120);                 // rise
+    const fall = 150 + Math.random()*200;                   // then flutter down past origin
+    const rot = Math.random()*900 - 450;
+    const dur = 1200 + Math.random()*900;
+    if(bill.animate){
+      const an=bill.animate([
+        {transform:"translate(0,0) rotate(0deg) scale(.35)", opacity:0, offset:0},
+        {transform:`translate(${bx*0.55}px,${peak}px) rotate(${rot*0.45}deg) scale(1)`, opacity:1, offset:.22},
+        {transform:`translate(${bx*0.95}px,${peak*0.3}px) rotate(${rot*0.8}deg) scale(1)`, opacity:1, offset:.62},
+        {transform:`translate(${bx*1.1}px,${fall}px) rotate(${rot}deg) scale(.92)`, opacity:0, offset:1}
+      ], {duration:dur, delay:i*32, easing:"cubic-bezier(.3,.55,.35,1)", fill:"forwards"});
+      an.onfinish=()=>bill.remove(); an.oncancel=()=>bill.remove();
+    } else { setTimeout(()=>bill.remove(), 60); }
+  }
+  // a sprinkle of gold XNT coins for extra sparkle
+  for(let i=0;i<6;i++){
+    const c=document.createElement("div"); c.className="coin"; c.textContent="XNT";
+    c.style.left=(cx-15)+"px"; c.style.top=(cy-15)+"px";
+    document.body.appendChild(c);
+    const sx=(Math.random()*2-1)*120, sy=-(50+Math.random()*120), fy=120+Math.random()*140;
+    if(c.animate){
+      const an=c.animate([
+        {transform:"translate(0,0) scale(.4) rotate(0deg)", opacity:0},
+        {transform:`translate(${sx*0.6}px,${sy}px) scale(1) rotate(200deg)`, opacity:1, offset:.3},
+        {transform:`translate(${sx}px,${fy}px) scale(.5) rotate(540deg)`, opacity:0}
+      ], {duration:1300+Math.random()*500, delay:i*45, easing:"cubic-bezier(.3,.5,.4,1)", fill:"forwards"});
+      an.onfinish=()=>c.remove(); an.oncancel=()=>c.remove();
+    } else { setTimeout(()=>c.remove(), 60); }
+  }
+}
+
+function renderPlayers(){
+  const box=$("balances"); if(!box) return;
+  box.innerHTML = S.players.map(p=>{
+    const cls = "pl"+(p.isAI?"":" you")+(p.id===S.current?" active":"")+(p.bankrupt?" bust":"");
+    const loc = (p.bankrupt?"Bankrupt":BOARD[p.pos].n + (p.inJail?" (Jail)":"") + (p.jailCards?` · ${p.jailCards} jail card${p.jailCards>1?"s":""}`:""));
+    return `<div class="${cls}" style="--plc:${p.color}">
+      <span class="dot" style="background:${p.color}">${initialOf(p)}</span>
+      <span class="info"><span class="nm">${p.name}${p.isAI?"":" · YOU"}</span><span class="loc">${loc}</span></span>
+      <span class="vals"><span class="cash">${fmt(p.cash)}</span><span class="net">NW ${fmt(netWorthJS(p))}</span></span>
+    </div>`;
+  }).join("")
+  + `<div class="escrow"><span class="elabel">Rent Escrow</span><span class="eamt">${(GAME_POT||0)} XNT</span></div>`;
+}
+function currentRent(pos){
+  const sq=BOARD[pos]; const o=ownerOf(pos);
+  if(sq.t==="prop"){ const h=houses(pos);
+    if(h===0){ let b=sq.rent[0]; if(o&&ownsMonopoly(o,sq.g)) b*=2; return "$"+b; }
+    return "$"+sq.rent[h]; }
+  if(sq.t==="rr"){ const n=o?countRR(o):1; return "$"+(25*Math.pow(2,Math.max(0,n-1))); }
+  if(sq.t==="util"){ const n=o?countUtil(o):1; return (n===2?"10":"4")+"× dice"; }
+  return "—";
+}
+function assetControls(me, pos){
+  const sq=BOARD[pos]; const ctrl=document.createElement("div"); ctrl.className="actrl";
+  if(canBuild(me,pos)){ const b=document.createElement("button"); b.className="btn good";
+    b.textContent="Build "+sq.house; b.onclick=()=>{buildHouse(me,pos);render();}; ctrl.appendChild(b); }
+  if(canSell(me,pos)){ const b=document.createElement("button"); b.className="btn sec";
+    b.textContent="Sell"; b.onclick=()=>{sellHouse(me,pos);render();}; ctrl.appendChild(b); }
+  if(!isMort(pos) && houses(pos)===0){ const b=document.createElement("button"); b.className="btn";
+    b.textContent="Mortgage "+(sq.price/2); b.onclick=()=>{mortgage(me,pos);render();}; ctrl.appendChild(b); }
+  if(isMort(pos)){ const cost=Math.floor(sq.price/2*1.1); const b=document.createElement("button"); b.className="btn warn";
+    b.textContent="Unmortgage "+cost; b.onclick=()=>{unmortgage(me,pos);render();}; ctrl.appendChild(b); }
+  return ctrl;
+}
+let assetOpen=null;   // which property tab is expanded
+function tabRent(me,pos){
+  const sq=BOARD[pos], h=houses(pos);
+  if(sq.t==="prop"){ if(h===0) return ""+(ownsMonopoly(me,sq.g)?sq.rent[0]*2:sq.rent[0]); return ""+sq.rent[h]; }
+  if(sq.t==="rr"){ const n=countRR(me); return ""+(n>0?25*2**(n-1):25); }
+  return (countUtil(me)===2?"10":"4")+"× dice";
+}
+// which colour group a property belongs to
+function groupKeyOf(pos){
+  const sq=BOARD[pos];
+  if(sq.t==="prop") return sq.g;
+  if(sq.t==="rr")   return "Railroads";
+  return "Utilities";
+}
+// colour, owned-count and completeness for a player's colour group
+function groupInfo(me, key){
+  const owned = pos => me.props.has(pos);
+  if(key==="Railroads"){ const c=[...me.props].filter(p=>BOARD[p].t==="rr").length;
+    return {color:"var(--rr)", owned:c, total:4, full:c===4, label:"Railroads"}; }
+  if(key==="Utilities"){ const c=[...me.props].filter(p=>BOARD[p].t==="util").length;
+    return {color:"var(--util)", owned:c, total:2, full:c===2, label:"Utilities"}; }
+  const c=[...me.props].filter(p=>BOARD[p].t==="prop"&&BOARD[p].g===key).length;
+  const total=GROUP_SIZE[key]||3;
+  return {color:C[key], owned:c, total, full:c===total, label:key};
+}
+// a small title-deed card; tap to expand rent + controls
+function mcard(me, pos){
+  const sq=BOARD[pos], h=houses(pos);
+  const gi=groupInfo(me, groupKeyOf(pos));
+  const card=document.createElement("div");
+  card.className="mcard"+(isMort(pos)?" mort":"")+(assetOpen===pos?" sel":"");
+  let pips="";
+  if(sq.t==="prop"){ if(h===5) pips=`<span class="pip hotel"></span>`;
+    else for(let k=0;k<h;k++) pips+=`<span class="pip"></span>`; }
+  card.innerHTML =
+    `<div class="top" style="background:${gi.color}">${pips}</div>`+
+    `<div class="nm">${sq.n}</div>`+
+    (isMort(pos) ? `<span class="mtag">Mortgaged</span>`
+                 : `<div class="rt">Rent <b>${tabRent(me,pos)}</b></div>`);
+  card.onclick=(e)=>{ if(e.target.closest(".btn")) return; assetOpen = assetOpen===pos?null:pos; render(); };
+  card.addEventListener("mouseenter", ()=>showDeedAtEl(pos, card));
+  card.addEventListener("mouseleave", hideDeed);
+  return card;
+}
+// show the full title-deed tooltip next to a hovered asset card
+function showDeedAtEl(pos, el){
+  const d=$("deed"); d.innerHTML=deedHTML(pos); d.style.display="block";
+  const r=el.getBoundingClientRect();
+  const dw=d.offsetWidth, dh=d.offsetHeight;
+  let left=r.right+12, top=r.top-6;
+  if(left+dw>window.innerWidth-6) left=r.left-dw-12;   // flip to the card's left if no room
+  if(left<6) left=6;
+  if(top+dh>window.innerHeight-6) top=window.innerHeight-dh-6;
+  if(top<6) top=6;
+  d.style.left=left+"px"; d.style.top=top+"px";
+}
+// the rent + management strip for the currently-selected card
+function detailStrip(me, pos, myTurn){
+  const sq=BOARD[pos];
+  const d=document.createElement("div"); d.className="pdetail";
+  d.innerHTML=`<span class="rent">${sq.n} &middot; ${isMort(pos)?"Mortgaged":"Rent <b>"+tabRent(me,pos)+"</b>"}</span>`;
+  if(myTurn){ const ctrl=assetControls(me,pos); [...ctrl.children].forEach(b=>d.appendChild(b)); }
+  return d;
+}
+// panels now scroll instead of scaling — keep cards at full size
+function fitStack(box){ if(box) box.style.transform=""; }
+function renderMyProps(){
+  hideDeed();   // clear any stale info window when the asset list rebuilds
+  const me = S.players.find(p=>!p.isAI);
+  const box = $("assets"); if(!box) return;
+  box.innerHTML="";
+  if(me){
+    const myTurn = (S.current===me.id) && !me.bankrupt && S.allowManage;
+    const owned=[...me.props].filter(pos=>!isMort(pos)).sort((a,b)=>a-b);
+    const order=[]; const buckets={};
+    owned.forEach(pos=>{ const k=groupKeyOf(pos); if(!(k in buckets)){buckets[k]=[]; order.push(k);} buckets[k].push(pos); });
+    order.forEach(k=>{
+      const gi=groupInfo(me,k);
+      const g=document.createElement("div"); g.className="pgroup"+(gi.full?" full":"");
+      g.innerHTML=`<div class="ghd"><span class="sw" style="background:${gi.color}"></span><span>${gi.label}</span>`+
+                  (gi.full?`<span class="set">SET</span>`:"")+
+                  `<span class="cnt">${gi.owned}/${gi.total}</span></div>`;
+      const cards=document.createElement("div"); cards.className="cards";
+      buckets[k].forEach(pos=>cards.appendChild(mcard(me,pos)));
+      g.appendChild(cards);
+      if(assetOpen!=null && buckets[k].includes(assetOpen)) g.appendChild(detailStrip(me, assetOpen, myTurn));
+      box.appendChild(g);
+    });
+  }
+  fitStack(box);
+}
+function renderMortgaged(){
+  const me = S.players.find(p=>!p.isAI);
+  const box = $("mortgaged"); if(!box) return;
+  box.innerHTML="";
+  if(me){
+    const list=[...me.props].filter(pos=>isMort(pos)).sort((a,b)=>a-b);
+    if(list.length){
+      const myTurn=(S.current===me.id)&&!me.bankrupt&&S.allowManage;
+      box.innerHTML=`<div class="mhead">Mortgaged</div>`;
+      const cards=document.createElement("div"); cards.className="cards";
+      list.forEach(pos=>cards.appendChild(mcard(me,pos)));
+      box.appendChild(cards);
+      if(assetOpen!=null && list.includes(assetOpen)) box.appendChild(detailStrip(me, assetOpen, myTurn));
+    }
+  }
+  fitStack(box);
+}
+
+/* ---------------- Title-deed tooltip ---------------- */
+function deedHTML(pos){
+  const sq=BOARD[pos]; const o=ownerOf(pos);
+  let ownerLine="";
+  if(sq.price!==undefined){
+    ownerLine = o ? `<div class="deed-owner" style="background:${o.color}">Owned by ${o.name}${isMort(pos)?" — mortgaged":""}</div>`
+                  : `<div class="deed-owner free">For sale — ${sq.price}</div>`;
+  }
+  if(sq.t==="prop"){
+    const r=sq.rent; const txtCol = LIGHTTXT.includes(sq.g)?"#1a1a1a":"#fff";
+    return `<div class="deed">
+      <div class="deed-head" style="background:${C[sq.g]};color:${txtCol}">
+        <div class="deed-kind">Title Deed</div><div class="deed-name">${sq.n}</div></div>
+      <table class="deed-rent">
+        <tr><td>Rent</td><td>${r[0]}</td></tr>
+        <tr><td>With 1 House</td><td>${r[1]}</td></tr>
+        <tr><td>With 2 Houses</td><td>${r[2]}</td></tr>
+        <tr><td>With 3 Houses</td><td>${r[3]}</td></tr>
+        <tr><td>With 4 Houses</td><td>${r[4]}</td></tr>
+        <tr class="hotel"><td>With HOTEL</td><td>${r[5]}</td></tr>
+      </table>
+      <div class="deed-foot">Houses cost ${sq.house} each &middot; Mortgage ${sq.price/2}
+        <div class="deed-note">Rent is doubled on unimproved lots of a full colour set.</div></div>
+      ${ownerLine}</div>`;
+  }
+  if(sq.t==="rr"){
+    return `<div class="deed">
+      <div class="deed-head" style="background:#222;color:#fff">
+        <div class="deed-kind">Railroad</div><div class="deed-name">${sq.n}</div></div>
+      <table class="deed-rent">
+        <tr><td>Rent</td><td>25</td></tr>
+        <tr><td>If 2 R.R. owned</td><td>50</td></tr>
+        <tr><td>If 3 R.R. owned</td><td>100</td></tr>
+        <tr class="hotel"><td>If 4 R.R. owned</td><td>200</td></tr>
+      </table>
+      <div class="deed-foot">Mortgage 100</div>${ownerLine}</div>`;
+  }
+  if(sq.t==="util"){
+    return `<div class="deed">
+      <div class="deed-head" style="background:#b8b29c;color:#1a1a1a">
+        <div class="deed-kind">Utility</div><div class="deed-name">${sq.n}</div></div>
+      <div class="deed-foot" style="font-size:11px">
+        If <b>one</b> utility is owned, rent is <b>4&times;</b> the dice roll.<br>
+        If <b>both</b> are owned, rent is <b>10&times;</b> the dice roll.
+        <div class="deed-note">Mortgage 75</div></div>${ownerLine}</div>`;
+  }
+  const info = {go:"Collect 200 as you pass or land here.",
+    jail:"Just visiting — no penalty, unless you're sent here.",
+    free:"A free resting space. Collect nothing.",
+    gotojail:"Go directly to Jail. Do not pass GO, do not collect 200.",
+    tax:`Pay ${sq.amt} to the bank.`,
+    chance:"Draw a Chance card and follow its instructions.",
+    chest:"Draw a Community Chest card and follow its instructions."}[sq.t];
+  return `<div class="deed"><div class="deed-head plain"><div class="deed-name">${sq.n}</div></div>
+    <div class="deed-foot">${info}</div></div>`;
+}
+function showDeed(pos){
+  const d=$("deed"); d.innerHTML=deedHTML(pos); d.style.display="block";
+  const r=cells[pos].getBoundingClientRect();
+  const dw=d.offsetWidth, dh=d.offsetHeight;
+  let left=r.right+10, top=r.top;
+  if(left+dw>window.innerWidth-6) left=r.left-dw-10;
+  if(left<6) left=6;
+  if(top+dh>window.innerHeight-6) top=window.innerHeight-dh-6;
+  if(top<6) top=6;
+  d.style.left=left+"px"; d.style.top=top+"px";
+}
+function hideDeed(){ $("deed").style.display="none"; }
+
+/* ---------------- Player-to-player buyouts (once the board is fully owned) ---------------- */
+const pickLine = a => a[Math.floor(Math.random()*a.length)];
+function allPropertiesOwned(){
+  if(!S) return false;
+  for(let i=0;i<40;i++){ const t=BOARD[i].t; if(t==="prop"||t==="rr"||t==="util"){ if(!(i in S.owner)) return false; } }
+  return true;
+}
+function groupBoardPositions(key){
+  if(key==="Railroads") return RR_POS;
+  if(key==="Utilities") return UTIL_POS;
+  return groupPositions(key);
+}
+// how much an AI seller will hold out for; returns true if it accepts the offer
+function aiAcceptsOffer(seller, pos, amt){
+  const sq=BOARD[pos];
+  let base = sq.price || (sq.t==="rr"?200:150);
+  if(isMort(pos)) base = Math.round(base*0.6);
+  const key = groupKeyOf(pos);
+  const gi = groupInfo(seller, key);
+  let mult = 1.25;
+  if(gi.full) mult = 3.0;            // a complete set — only a king's ransom
+  else if(gi.owned>=2) mult = 1.8;   // strong position
+  const me = S.players.find(p=>!p.isAI);
+  const gpos = groupBoardPositions(key);
+  if(me && gpos.every(p=> p===pos || ownerId(p)===me.id)) mult += 1.2;  // blocking the buyer's set
+  if(seller.cash < 250) mult *= 0.75;                                   // cash-strapped: more willing
+  return amt >= Math.round(base*mult);
+}
+function onTileClick(pos){
+  const me = S && S.players.find(p=>!p.isAI);
+  if(S && me && !me.bankrupt && S.current===me.id && allPropertiesOwned()){
+    const o = ownerOf(pos);
+    if(o && o.id!==me.id){ showOfferCard(pos); return; }
+  }
+  showDeed(pos);
+}
+// card info for a rival's property, with an "Offer to Buy" action (board fully owned)
+function showOfferCard(pos){
+  const me = S.players.find(p=>!p.isAI);
+  const owner = ownerOf(pos);
+  if(!owner || owner.id===me.id){ showDeed(pos); return; }
+  hideDeed();
+  const sq = BOARD[pos];
+  const ov = $("overlay");
+  ov.innerHTML = `<div class="modal"><h3>${sq.n}</h3>
+    <div class="mbody" style="text-align:center">
+      ${deedHTML(pos)}
+      <div style="margin-top:10px;font-size:13px">Owned by <b style="color:${owner.color}">${owner.name}</b>${isMort(pos)?` &middot; <span style="color:var(--redbar)">mortgaged</span>`:""}.</div>
+    </div>
+    <div class="mbtns">
+      <button class="btn sec" id="ocClose">Close</button>
+      <button class="btn good" id="ocOffer">Offer to Buy</button>
+    </div></div>`;
+  ov.style.display="flex";
+  ov.querySelector("#ocClose").onclick = ()=>{ ov.style.display="none"; };
+  ov.querySelector("#ocOffer").onclick = ()=>{ offerOnProperty(pos); };
+}
+function offerOnProperty(pos){
+  const me = S.players.find(p=>!p.isAI);
+  const owner = ownerOf(pos);
+  if(!owner || owner.id===me.id){ showDeed(pos); return; }
+  const sq = BOARD[pos], key = groupKeyOf(pos);
+  if(groupBoardPositions(key).some(p=>houses(p)>0)){
+    modal("Can't Buy That", `<b>${owner.name}</b> has buildings on the ${key} set. A property can't change hands while there are houses on its colour group.`, [{label:"OK", value:1, cls:"sec"}]);
+    return;
+  }
+  const base = sq.price || 150;
+  hideDeed();
+  const ov = $("overlay");
+  ov.innerHTML = `<div class="modal"><h3>Make an Offer</h3>
+    <div class="mbody">
+      Buy <b>${sq.n}</b> from <b style="color:${owner.color}">${owner.name}</b>.<br>
+      List price <b>${base}</b>${isMort(pos)?` &middot; <span style="color:var(--redbar)">mortgaged</span>`:""} &middot; your cash <b>${fmt(me.cash)}</b>.
+      <div class="row" style="margin-top:12px;justify-content:center"><label>Your offer</label>
+        <input type="text" id="offerAmt" inputmode="numeric" value="${base}" style="width:120px;text-align:center"></div>
+      <div id="offerMsg" style="min-height:18px;margin-top:8px;text-align:center;font-weight:600"></div>
+    </div>
+    <div class="mbtns">
+      <button class="btn sec" id="offerCancel">Cancel</button>
+      <button class="btn good" id="offerSend">Send Offer</button>
+    </div></div>`;
+  ov.style.display="flex";
+  const inp = ov.querySelector("#offerAmt"), msg = ov.querySelector("#offerMsg");
+  inp.focus(); inp.select();
+  inp.addEventListener("keydown", e=>{ if(e.key==="Enter") ov.querySelector("#offerSend").click(); });
+  ov.querySelector("#offerCancel").onclick = ()=>{ ov.style.display="none"; };
+  ov.querySelector("#offerSend").onclick = ()=>{
+    const amt = Math.round(parseFloat(inp.value)||0);
+    if(amt<=0){ msg.style.color="var(--redbar)"; msg.textContent="Enter a positive amount."; return; }
+    if(amt>me.cash){ msg.style.color="var(--redbar)"; msg.textContent="You don't have that much cash."; return; }
+    if(aiAcceptsOffer(owner, pos, amt)){
+      owner.props.delete(pos); me.props.add(pos); S.owner[pos]=me.id;
+      me.cash-=amt; owner.cash+=amt;
+      ov.style.display="none";
+      log(`${me.name} buys ${sq.n} from ${owner.name} for $${amt}.`);
+      chatAdd({type:"msg", who:owner.id, text:pickLine(["Deal.","Pleasure doing business.","Sold — it's yours.","Fine, take it."])});
+      render();
+      setTimeout(()=>{ try{ celebrateBuy(pos); }catch(e){} }, 30);
+    } else {
+      msg.style.color="var(--redbar)";
+      msg.textContent = pickLine([`${owner.name} scoffs — offer more.`, `${owner.name} wants a lot more.`, `${owner.name} won't sell that cheap.`]);
+      chatAdd({type:"msg", who:owner.id, text:pickLine(["Not a chance.","You'll have to do better.","Make it worth my while.","No deal."])});
+    }
+  };
+}
+
+// shared property transfer used by both human- and bot-initiated buyouts
+function executeBuyout(buyer, seller, pos, amt){
+  const sq=BOARD[pos];
+  seller.props.delete(pos); buyer.props.add(pos); S.owner[pos]=buyer.id;
+  buyer.cash-=amt; seller.cash+=amt;
+  log(`${buyer.name} buys ${sq.n} from ${seller.name} for $${amt}.`);
+  render();
+  setTimeout(()=>{ try{ celebrateBuy(pos); }catch(e){} }, 30);
+}
+// ask the human to accept / decline a bot's offer for one of their properties
+function humanOfferPrompt(buyer, pos, amt){
+  const sq=BOARD[pos];
+  return modal(`Offer from ${buyer.name}`,
+    `<b style="color:${buyer.color}">${buyer.name}</b> offers <b style="color:var(--cash)">$${amt}</b> for <b>${sq.n}</b>${isMort(pos)?` &middot; <span style="color:var(--redbar)">mortgaged</span>`:""}.<br>It's your property — sell it?`,
+    [{label:"Decline", value:"no", cls:"sec"}, {label:`Accept $${amt}`, value:"yes", cls:"good"}])
+    .then(a=>a==="yes");
+}
+// a bot tries to buy a rival's property once the board is fully owned
+async function aiMakeOffer(buyer){
+  if(!S || buyer.bankrupt || !allPropertiesOwned() || buyer.cash<220) return;
+  let best=null;
+  for(let pos=0; pos<40; pos++){
+    const t=BOARD[pos].t; if(!(t==="prop"||t==="rr"||t==="util")) continue;
+    const owner=ownerOf(pos); if(!owner || owner.id===buyer.id || owner.bankrupt) continue;
+    const key=groupKeyOf(pos);
+    if(groupBoardPositions(key).some(p=>houses(p)>0)) continue;          // can't trade with houses on the set
+    const gi=groupInfo(buyer,key); if(gi.owned<1) continue;             // only chase groups it already builds toward
+    const completes = groupBoardPositions(key).filter(p=>p!==pos && ownerId(p)!==buyer.id).length===0;
+    const score=(completes?100:gi.owned*10)-(isMort(pos)?2:0);
+    if(!best || score>best.score) best={pos,owner,completes,score};
+  }
+  if(!best) return;
+  if(!best.completes && Math.random()<0.5) return;                      // pursue non-completing buys only sometimes
+  const sq=BOARD[best.pos], seller=best.owner;
+  const baseP=sq.price || (sq.t==="rr"?200:150);
+  let amt=Math.round(baseP*(best.completes?2.6:1.7));
+  amt=Math.min(amt, buyer.cash-50);                                     // keep a small buffer
+  if(amt < Math.round(baseP*1.05)) return;
+  setTurnInfo(`${buyer.name} eyes ${sq.n}…`); render(); await sleep(450);
+  log(`${buyer.name} offers $${amt} for ${sq.n} (owned by ${seller.name}).`);
+  chatAdd({type:"msg", who:buyer.id, text:pickLine([`$${amt} for ${sq.n} — deal?`, `I'll give you $${amt} for ${sq.n}.`, `Sell me ${sq.n}? ${amt}.`])});
+  await sleep(350);
+  const accepted = seller.isAI ? aiAcceptsOffer(seller, best.pos, amt) : await humanOfferPrompt(buyer, best.pos, amt);
+  if(accepted){
+    executeBuyout(buyer, seller, best.pos, amt);
+    chatAdd({type:"msg", who:seller.id, text:pickLine(["Deal.","Sold.","Fine — it's yours.","Pleasure doing business."])});
+    await sleep(450);
+  } else {
+    chatAdd({type:"msg", who:seller.id, text:pickLine(["No deal.","Not selling.","You'll have to do better.","Keep dreaming."])});
+    await sleep(300);
+  }
+}
+
+/* ---------------- Modal ---------------- */
+function modal(title, body, buttons){
+  hideDeed();
+  return new Promise(resolve=>{
+    const ov = $("overlay");
+    ov.innerHTML = `<div class="modal"><h3>${title}</h3><div class="mbody">${body}</div><div class="mbtns"></div></div>`;
+    const bd = ov.querySelector(".mbtns");
+    buttons.forEach(b=>{
+      const el=document.createElement("button");
+      el.className="btn"+(b.cls?(" "+b.cls):"");
+      el.textContent=b.label;
+      el.onclick=()=>{ ov.style.display="none"; resolve(b.value); };
+      bd.appendChild(el);
+    });
+    ov.style.display="flex";
+  });
+}
+function waitClick(btn){
+  return new Promise(res=>{ const h=()=>{ btn.removeEventListener("click",h); res(); }; btn.addEventListener("click",h); });
+}
+
+/* ---------------- Money ---------------- */
+function raiseFunds(p, target){
+  let guard=0;
+  while(p.cash<target && guard++<300){
+    const sellable=[...p.props].filter(pos=>canSell(p,pos));
+    if(sellable.length){ sellable.sort((a,b)=>houses(b)-houses(a)); sellHouse(p,sellable[0]); continue; }
+    const mort=[...p.props].filter(pos=>!isMort(pos)&&houses(pos)===0);
+    if(mort.length){ mort.sort((a,b)=>BOARD[a].price-BOARD[b].price); mortgage(p,mort[0]); continue; }
+    break;
+  }
+}
+async function pay(payer, payee, amount, reason){
+  if(amount<=0) return true;
+  if(payer.cash<amount){
+    log(`${payer.name} must raise ${amount}${reason?(" ("+reason+")"):""}.`);
+    if(payer.isAI) raiseFunds(payer, amount);           // AI auto-liquidates
+    else await humanRaise(payer, amount, reason);        // human chooses what to mortgage/sell
+  }
+  if(payer.cash<amount){ bankrupt(payer, payee); return false; }
+  payer.cash-=amount; if(payee) payee.cash+=amount; return true;
+}
+// Interactive: let the human pick which properties to mortgage / houses to sell to cover a debt.
+function humanRaise(p, amount, reason){
+  return new Promise(resolve=>{
+    const ov=$("overlay");
+    function draw(){
+      const enough=p.cash>=amount;
+      ov.innerHTML=`<div class="modal"><h3>Raise Funds</h3>
+        <div class="mbody">You owe <b>${amount}</b>${reason?` (${reason})`:""} and have <b>${p.cash}</b>.
+        Choose what to mortgage or sell to cover it.
+        <div id="rflist" style="display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:46vh;overflow:auto"></div></div>
+        <div class="mbtns"><button class="btn warn" id="rfgive">Give Up</button>
+          <button class="btn good" id="rfpay" ${enough?"":"disabled"}>Pay ${amount}</button></div></div>`;
+      const list=ov.querySelector("#rflist");
+      [...p.props].sort((a,b)=>a-b).forEach(pos=>{
+        const sq=BOARD[pos];
+        const grp=sq.t==="prop"?C[sq.g]:(sq.t==="rr"?"var(--rr)":"var(--util)");
+        const row=document.createElement("div");
+        row.style.cssText="display:flex;align-items:center;gap:8px;background:#fffdf7;border:1px solid rgba(140,110,46,.25);border-radius:9px;padding:6px 9px;font-size:13px";
+        row.innerHTML=`<span style="width:13px;height:13px;border-radius:3px;background:${grp};border:1px solid rgba(0,0,0,.3);flex:0 0 auto"></span><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sq.n}</b>`;
+        if(canSell(p,pos)){ const b=document.createElement("button"); b.className="btn sec mini"; b.textContent="Sell +"+Math.floor(sq.house/2); b.onclick=()=>{sellHouse(p,pos);render();draw();}; row.appendChild(b); }
+        if(!isMort(pos)&&houses(pos)===0){ const b=document.createElement("button"); b.className="btn mini"; b.textContent="Mortgage +"+(sq.price/2); b.onclick=()=>{mortgage(p,pos);render();draw();}; row.appendChild(b); }
+        if(isMort(pos)&&houses(pos)===0){ const s=document.createElement("span"); s.style.cssText="font-size:11px;color:var(--muted)"; s.textContent="mortgaged"; row.appendChild(s); }
+        list.appendChild(row);
+      });
+      ov.querySelector("#rfpay").onclick=()=>{ if(p.cash>=amount){ ov.style.display="none"; resolve(); } };
+      ov.querySelector("#rfgive").onclick=()=>{ ov.style.display="none"; resolve(); };
+    }
+    ov.style.display="flex"; draw();
+  });
+}
+function collect(p, amt){ if(amt>0) p.cash+=amt; }
+
+/* ---------------- Buy / build / mortgage ---------------- */
+function buy(p, pos, price){
+  const sq=BOARD[pos]; if(price===undefined) price=sq.price;
+  p.cash-=price; p.props.add(pos); S.owner[pos]=p.id;
+  if(!(pos in S.houses)) S.houses[pos]=0;
+  log(`${p.name} buys ${sq.n} for $${price}.`);
+  aiSay(p,"buy",0.45);
+  setTimeout(()=>celebrateBuy(pos), 40);   // money celebration (after render repaints the tile)
+}
+function canBuild(p,pos){
+  const sq=BOARD[pos]; if(sq.t!=="prop") return false;
+  if(!ownsMonopoly(p,sq.g)) return false;
+  const pos2=groupPositions(sq.g);
+  if(pos2.some(x=>isMort(x))) return false;
+  const cur2=houses(pos); if(cur2>=5) return false;
+  const minG=Math.min(...pos2.map(x=>houses(x)));
+  if(cur2!==minG) return false;
+  if(p.cash<sq.house) return false;
+  if(cur2===4) return S.bankHotels>0;
+  return S.bankHouses>0;
+}
+function canSell(p,pos){
+  const sq=BOARD[pos]; if(sq.t!=="prop") return false;
+  const cur2=houses(pos); if(cur2<=0) return false;
+  const pos2=groupPositions(sq.g);
+  const maxG=Math.max(...pos2.map(x=>houses(x)));
+  return cur2===maxG;
+}
+function buildHouse(p,pos){
+  if(!canBuild(p,pos)) return false;
+  const sq=BOARD[pos]; const cur2=houses(pos);
+  if(cur2===4){ S.bankHouses+=4; S.bankHotels--; } else { S.bankHouses--; }
+  p.cash-=sq.house; S.houses[pos]=cur2+1;
+  log(`${p.name} builds ${cur2+1===5?"a hotel":"house #"+(cur2+1)} on ${sq.n}.`);
+  return true;
+}
+function sellHouse(p,pos){
+  const sq=BOARD[pos]; const cur2=houses(pos); if(cur2<=0) return false;
+  const refund=Math.floor(sq.house/2);
+  if(cur2===5){ S.bankHotels++; S.bankHouses-=4; if(S.bankHouses<0)S.bankHouses=0; } else { S.bankHouses++; }
+  S.houses[pos]=cur2-1; p.cash+=refund;
+  log(`${p.name} sells a building on ${sq.n} for $${refund}.`); return true;
+}
+function mortgage(p,pos){
+  if(isMort(pos)||houses(pos)>0) return false;
+  const v=Math.floor(BOARD[pos].price/2); S.mortgaged.add(pos); p.cash+=v;
+  log(`${p.name} mortgages ${BOARD[pos].n} for $${v}.`); return true;
+}
+function unmortgage(p,pos){
+  if(!isMort(pos)) return false;
+  const cost=Math.floor(BOARD[pos].price/2*1.1); if(p.cash<cost) return false;
+  S.mortgaged.delete(pos); p.cash-=cost;
+  log(`${p.name} lifts mortgage on ${BOARD[pos].n} for $${cost}.`); return true;
+}
+
+/* ---------------- Bankruptcy ---------------- */
+function bankrupt(p, creditor){
+  log(`!! ${p.name} is BANKRUPT !!`); p.bankrupt=true;
+  for(const pos of [...p.props]){ while(houses(pos)>0){ if(houses(pos)===5)S.bankHotels++; else S.bankHouses++; S.houses[pos]=houses(pos)-1; } }
+  if(creditor && !creditor.bankrupt){
+    creditor.cash+=p.cash;
+    for(const pos of [...p.props]){ S.owner[pos]=creditor.id; creditor.props.add(pos); }
+    log(`Assets transferred to ${creditor.name}.`);
+  } else {
+    for(const pos of [...p.props]){ delete S.owner[pos]; S.mortgaged.delete(pos); S.houses[pos]=0; }
+    log(`Assets returned to the bank.`);
+  }
+  p.cash=0; p.props=new Set();
+}
+
+/* ---------------- Dice & movement ---------------- */
+function rollDiceVals(){
+  playDice();
+  const d1=1+Math.floor(Math.random()*6), d2=1+Math.floor(Math.random()*6);
+  S.lastRoll=[d1,d2];
+  const e1=$("d1"), e2=$("d2");
+  if(e1){ e1.classList.remove("roll"); void e1.offsetWidth; e1.classList.add("roll"); setDie("d1",d1); }
+  if(e2){ e2.classList.remove("roll"); void e2.offsetWidth; e2.classList.add("roll"); setDie("d2",d2); }
+  return [d1,d2];
+}
+async function moveSteps(p, n){
+  for(let i=0;i<n;i++){
+    p.pos=(p.pos+1)%40;
+    if(p.pos===0){ collect(p,200); log(`${p.name} passes GO, collects $200.`); }
+    positionTokens(true); hop(p); playStep(); renderPanel();
+    await sleep(175);
+  }
+}
+async function advanceTo(p, dest){
+  const dist=(dest-p.pos+40)%40;
+  await moveSteps(p, dist===0?40:dist);
+  log(`${p.name} arrives at ${BOARD[dest].n}.`);
+}
+async function moveBack(p, n){
+  for(let i=0;i<n;i++){
+    p.pos=(p.pos-1+40)%40;
+    positionTokens(true); hop(p); playStep(); renderPanel();
+    await sleep(165);
+  }
+}
+
+/* ---------------- Landing ---------------- */
+async function resolveLanding(p){
+  if(p.bankrupt) return;
+  const sq=BOARD[p.pos]; const t=sq.t;
+  if(t==="go"||t==="jail"||t==="free") return;
+  if(t==="gotojail"){ goToJail(p); return; }
+  if(t==="tax"){ log(`${sq.n}: pay ${sq.amt}.`); await pay(p,null,sq.amt,sq.n); render(); return; }
+  if(t==="chance"||t==="chest"){ await drawCard(p, t); return; }
+  const o=ownerOf(p.pos);
+  if(o===null){ await handleUnowned(p); }
+  else if(o.id===p.id){ }
+  else if(isMort(p.pos)){ await evictionBuy(p, p.pos); }
+  else { const rent=rentFor(p.pos,p,S.lastRoll[0]+S.lastRoll[1]);
+    log(`${p.name} pays ${rent} rent to ${o.name}.`); await pay(p,o,rent,"rent"); render(); if(rent>0){ flyCoins(p.id,o.id,rent); aiSay(o,"rent",0.5); } }
+}
+async function handleUnowned(p){
+  const pos=p.pos, sq=BOARD[pos], price=sq.price;
+  if(p.isAI){
+    if(aiWantsToBuy(p,pos)){ buy(p,pos); render(); }
+    else { log(`${p.name} declines ${sq.n}.`); await auction(pos); }
+    return;
+  }
+  if(p.cash>=price){
+    const a=await modal(`Buy ${sq.n}?`,
+      deedHTML(pos)+`<div style="text-align:center;margin-top:8px">Price <b>${price}</b> &middot; you have ${p.cash}.</div>`,
+      [{label:`Buy (${price})`,value:"buy",cls:"good"},{label:"Auction",value:"auc",cls:"sec"}]);
+    if(a==="buy"){ buy(p,pos); render(); return; }
+  } else {
+    await modal(`${sq.n}`,
+      deedHTML(pos)+`<div style="text-align:center;margin-top:8px">Costs ${price} but you only have ${p.cash}. It goes to auction.</div>`,
+      [{label:"OK",value:"ok"}]);
+  }
+  await auction(pos);
+}
+
+/* ---------------- Auction ---------------- */
+async function auction(pos){
+  const sq=BOARD[pos];
+  log(`Auction: ${sq.n} (list $${sq.price})`);
+  let bid=0, winner=null, guard=0;
+  const live={}; active().forEach(p=>live[p.id]=true);
+  const order=active().slice(); let idx=0;
+  while(guard++<400){
+    const liveCount=order.filter(p=>live[p.id]).length;
+    if(liveCount===0) break;
+    if(liveCount===1 && winner!==null && live[winner.id]) break;
+    const p=order[idx%order.length]; idx++;
+    if(!live[p.id]) continue;
+    if(winner===p) break;
+    const next=bid+10;
+    if(p.isAI){
+      const max=aiAuctionMax(p,pos);
+      if(max>=next && p.cash>=next){ bid=next; winner=p; log(`${p.name} bids $${bid}.`); }
+      else { live[p.id]=false; log(`${p.name} passes.`); }
+    } else {
+      if(p.cash<next){ live[p.id]=false; log(`You can't bid $${next}; you pass.`); }
+      else {
+        const a=await modal(`Auction: ${sq.n}`,
+          deedHTML(pos)+`<div style="text-align:center;margin-top:8px">High bid <b>${bid}</b>${winner?(" by "+winner.name):""} &middot; you have ${p.cash}.</div>`,
+          [{label:`Bid ${next}`,value:"y",cls:"good"},{label:"Pass",value:"n",cls:"sec"}]);
+        if(a==="y"){ bid=next; winner=p; log(`You bid $${bid}.`); } else { live[p.id]=false; log(`You pass.`); }
+      }
+    }
+  }
+  if(winner && bid>0){ buy(winner,pos,bid); render(); } else log(`No bids — ${sq.n} stays with the bank.`);
+}
+
+/* ---------------- Eviction: buy a mortgaged tile from the bank when you land on it ---------------- */
+function evictionCost(pos){ const price=BOARD[pos].price||0; return Math.floor(price/2)+price; }  // mortgage value + price
+function doEvictionBuy(p, pos, owner, cost){
+  p.cash-=cost;
+  if(owner){ owner.props.delete(pos); }
+  S.mortgaged.delete(pos);
+  S.owner[pos]=p.id; p.props.add(pos);
+  if(!(pos in S.houses)) S.houses[pos]=0;
+  log(`${p.name} seizes ${BOARD[pos].n} from the bank for $${cost} (foreclosed mortgage).`);
+  setTimeout(()=>{ try{ celebrateBuy(pos); }catch(e){} }, 30);
+}
+function aiWantsEviction(p, pos, cost){
+  if(p.cash < cost+150) return false;                 // keep a safety buffer
+  const key=groupKeyOf(pos);
+  const owns=groupBoardPositions(key).filter(x=>ownerId(x)===p.id).length;
+  if(owns>=1) return true;                            // builds toward a set → grab it
+  return p.cash > cost*3;                             // otherwise only if flush
+}
+async function evictionBuy(p, pos){
+  const sq=BOARD[pos], owner=ownerOf(pos);
+  const price=sq.price||0, mortVal=Math.floor(price/2), cost=mortVal+price;
+  if(p.isAI){
+    if(aiWantsEviction(p,pos,cost)){ doEvictionBuy(p,pos,owner,cost); render(); }
+    else { log(`${sq.n} is mortgaged — ${p.name} leaves it be.`); }
+    return;
+  }
+  if(p.cash<cost){
+    await modal(`Owned by the Bank — ${sq.n}`,
+      deedHTML(pos)+`<div style="text-align:center;margin-top:8px">This property is mortgaged. You could seize it from the bank for <b>${cost}</b> (mortgage ${mortVal} + price ${price}), but you only have ${fmt(p.cash)}.</div>`,
+      [{label:"OK",value:"ok"}]);
+    return;
+  }
+  const a=await modal(`Owned by the Bank — ${sq.n}`,
+    deedHTML(pos)+`<div style="text-align:center;margin-top:8px"><b style="color:${owner?owner.color:'#000'}">${owner?owner.name:"The owner"}</b> defaulted on the mortgage. Seize it from the bank for <b>${cost}</b>?<br><span style="font-size:12px;color:var(--muted)">mortgage ${mortVal} + price ${price}</span></div>`,
+    [{label:`Seize (${cost})`,value:"buy",cls:"good"},{label:"Leave it",value:"no",cls:"sec"}]);
+  if(a==="buy"){ doEvictionBuy(p,pos,owner,cost); render(); }
+}
+
+/* ---------------- Cards ---------------- */
+// fly a card off the matching deck, present it in the centre with its message, then clear
+function drawCardAnim(kind, text, fast){
+  return new Promise(res=>{
+    const isCh = (kind==="chance");
+    const deck = document.querySelector(isCh ? "#center .deck.chance" : "#center .deck.chest");
+    const card = document.createElement("div"); card.className = "drawcard "+(isCh?"chance":"chest");
+    card.innerHTML = `<div class="dc-inner"><div class="dc-head">${isCh?"CHANCE":"COMMUNITY CHEST"}</div>`+
+      `<div class="dc-icon">${isCh?"?":"&#9733;"}</div><div class="dc-text">${text}</div></div>`;
+    document.body.appendChild(card);
+    const cw=card.offsetWidth||300, chh=card.offsetHeight||170;
+    const tx=Math.round(window.innerWidth/2 - cw/2), ty=Math.round(window.innerHeight/2 - chh/2);
+    card.style.left=tx+"px"; card.style.top=ty+"px";
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(card.animate && !reduce){
+      const dr=deck?deck.getBoundingClientRect():null;
+      const fromX=(dr? dr.left+dr.width/2 : window.innerWidth/2) - (tx+cw/2);
+      const fromY=(dr? dr.top+dr.height/2 : window.innerHeight/2) - (ty+chh/2);
+      const dur = fast?2400:3700;
+      const an=card.animate([
+        {transform:`translate(${fromX}px,${fromY}px) scale(.16) rotate(${isCh?12:-12}deg)`, opacity:0, offset:0},
+        {transform:`translate(${fromX*0.35}px,${fromY*0.35}px) scale(.72) rotate(4deg)`, opacity:1, offset:.26},
+        {transform:`translate(0,0) scale(1) rotate(0deg)`, opacity:1, offset:.46},
+        {transform:`translate(0,0) scale(1) rotate(0deg)`, opacity:1, offset:.86},
+        {transform:`translate(0,-26px) scale(.97) rotate(0deg)`, opacity:0, offset:1}
+      ], {duration:dur, easing:"cubic-bezier(.2,.7,.2,1)", fill:"forwards"});
+      an.onfinish=()=>{ card.remove(); res(); }; an.oncancel=()=>{ card.remove(); res(); };
+    } else { setTimeout(()=>{ card.remove(); res(); }, fast?1400:2200); }
+  });
+}
+async function drawCard(p, kind){
+  let entry;
+  if(kind==="chance"){ entry=S.chanceDeck[S.chanceI % S.chanceDeck.length]; S.chanceI++; }
+  else { entry=S.chestDeck[S.chestI % S.chestDeck.length]; S.chestI++; }
+  const [text,code,val]=entry;
+  log(`${kind==="chance"?"CHANCE":"CHEST"}: ${text}`);
+  const moves = ["goto","back","nrr","nutil"].includes(code);
+  setNote(`${kind==="chance"?"Chance":"Community Chest"} card${moves?" — moving your piece":""}: ${text}`);
+  await drawCardAnim(kind, text, p.isAI);
+  await resolveCard(p, code, val);
+}
+async function resolveCard(p, code, val){
+  if(code==="collect"){ collect(p,val); render(); }
+  else if(code==="pay"){ await pay(p,null,val,"card"); render(); }
+  else if(code==="goto"){ await advanceTo(p,val); await resolveLanding(p); }
+  else if(code==="back"){ log(`${p.name} moves back ${val} spaces.`); await moveBack(p,val); log(`${p.name} is now on ${BOARD[p.pos].n}.`); await resolveLanding(p); }
+  else if(code==="jail"){ goToJail(p); }
+  else if(code==="jailcard"){ p.jailCards++; render(); }
+  else if(code==="payeach"){ for(const o of active()){ if(o.id!==p.id){ await pay(p,o,val,"chairman"); if(p.bankrupt)break; } } render(); }
+  else if(code==="collecteach"){ for(const o of active()){ if(o.id!==p.id && !o.bankrupt) await pay(o,p,val,"birthday"); } render(); }
+  else if(code==="repairs"){
+    const [ph,pho]=val; let h=0,ho=0;
+    for(const pos of p.props){ const c=houses(pos); if(c===5)ho++; else h+=c; }
+    const cost=h*ph+ho*pho;
+    if(cost){ log(`Repairs: ${h} houses, ${ho} hotels = ${cost}.`); await pay(p,null,cost,"repairs"); render(); }
+  }
+  else if(code==="nrr"){ let dest=RR_POS.concat([RR_POS[0]+40]).find(r=>r>p.pos)%40; await advanceTo(p,dest); await landSpecial(p,dest,2,false); }
+  else if(code==="nutil"){ let dest=UTIL_POS.concat([UTIL_POS[0]+40]).find(u=>u>p.pos)%40; await advanceTo(p,dest); await landSpecial(p,dest,1,true); }
+}
+async function landSpecial(p,dest,mult,util10){
+  const o=ownerOf(dest);
+  if(o===null){ await handleUnowned(p); return; }
+  if(o.id===p.id){ return; }
+  if(isMort(dest)){ log("Mortgaged — no rent."); return; }
+  const [d1,d2]=rollDiceVals();
+  const rent=rentFor(dest,p,d1+d2,mult,util10);
+  log(`${p.name} pays ${rent} to ${o.name}.`); await pay(p,o,rent,"rent"); render(); if(rent>0){ flyCoins(p.id,o.id,rent); aiSay(o,"rent",0.5); }
+}
+
+/* ---------------- Jail ---------------- */
+function goToJail(p){ p.pos=10; p.inJail=true; p.jailTurns=0; render(); log(`${p.name} is sent to JAIL.`); aiSay(p,"jail",0.6); }
+async function humanJail(p){
+  const opts=[{label:"Roll for doubles",value:"roll",cls:"good"}];
+  if(p.cash>=50) opts.push({label:"Pay $50",value:"pay"});
+  if(p.jailCards>0) opts.push({label:"Use Jail card",value:"card"});
+  const a=await modal(`In Jail (attempt ${p.jailTurns+1} of 3)`,`How do you want to get out?`,opts);
+  if(a==="card"){ p.jailCards--; p.inJail=false; p.jailTurns=0; log(`${p.name} uses a Get Out of Jail Free card.`); return {freed:true,moved:false}; }
+  if(a==="pay"){ await pay(p,null,50,"bail"); p.inJail=false; p.jailTurns=0; log(`${p.name} pays $50 bail.`); return {freed:true,moved:false}; }
+  return await jailRoll(p);
+}
+async function jailRoll(p){
+  const [d1,d2]=rollDiceVals(); log(`${p.name} rolls ${d1}+${d2}.`);
+  if(d1===d2){ p.inJail=false; p.jailTurns=0; log(`Doubles! Released.`); await moveSteps(p,d1+d2); await resolveLanding(p); return {freed:true,moved:true}; }
+  p.jailTurns++;
+  if(p.jailTurns>=3){ log(`Third failed attempt — pay $50 and move.`); await pay(p,null,50,"bail"); p.inJail=false; p.jailTurns=0; if(!p.bankrupt){ await moveSteps(p,d1+d2); await resolveLanding(p);} return {freed:true,moved:true}; }
+  log(`${p.name} stays in jail.`); return {freed:false,moved:false};
+}
+
+/* ---------------- AI brains ---------------- */
+const AI_RESERVE=150;
+function aiWantsToBuy(p,pos){
+  const sq=BOARD[pos], price=sq.price;
+  if(p.cash-price<0) return false;
+  if(sq.t==="prop"){ const owned=groupPositions(sq.g).filter(x=>ownerId(x)===p.id).length; if(owned>=1) return p.cash-price>=0; }
+  if(sq.t==="rr"||sq.t==="util") return p.cash-price>=AI_RESERVE/2;
+  return p.cash-price>=AI_RESERVE;
+}
+function aiAuctionMax(p,pos){
+  const sq=BOARD[pos]; let value=sq.price;
+  if(sq.t==="prop"){ const owned=groupPositions(sq.g).filter(x=>ownerId(x)===p.id).length; if(owned>=1) value=Math.floor(sq.price*1.5); }
+  return Math.min(value, Math.max(0,p.cash-50));
+}
+function aiManage(p){
+  if(p.cash>600){ [...p.props].sort((a,b)=>BOARD[a].price-BOARD[b].price).forEach(pos=>{ if(isMort(pos)&&p.cash>400) unmortgage(p,pos); }); }
+  let improved=true;
+  while(improved){ improved=false;
+    const buildable=[...p.props].filter(pos=>canBuild(p,pos)).sort((a,b)=>(houses(a)-houses(b))||(BOARD[a].house-BOARD[b].house));
+    for(const pos of buildable){ if(p.cash-BOARD[pos].house>=AI_RESERVE){ if(buildHouse(p,pos)){ improved=true; break; } } }
+  }
+}
+async function aiJail(p){
+  if(p.jailCards>0){ p.jailCards--; p.inJail=false; p.jailTurns=0; log(`${p.name} uses a Get Out of Jail Free card.`); return {freed:true,moved:false}; }
+  if(p.cash>200 && p.jailTurns<2){ await pay(p,null,50,"bail"); p.inJail=false; p.jailTurns=0; log(`${p.name} pays $50 bail.`); return {freed:true,moved:false}; }
+  return await jailRoll(p);
+}
+
+/* ---------------- Turns ---------------- */
+async function humanTurn(p){
+  S.allowManage=true; setTurnInfo(`Your turn — roll the dice!`); render();
+  const rollBtn=$("rollBtn"), endBtn=$("endBtn");
+  if(p.inJail){
+    rollBtn.disabled=true;
+    const res=await humanJail(p); render();
+    if(!res.freed || res.moved){ await endPhase(p); return; }
+  }
+  let doubles=0;
+  while(true){
+    rollBtn.disabled=false; endBtn.disabled=true;
+    setTurnInfo(doubles>0?`Doubles! Roll again.`:`Your turn — roll the dice!`);
+    await waitClick(rollBtn);
+    rollBtn.disabled=true;
+    const [d1,d2]=rollDiceVals();
+    log(`${p.name} rolls ${d1}+${d2}${d1===d2?" (doubles)":""}.`);
+    setNote(`You rolled ${d1} + ${d2} = ${d1+d2}${d1===d2?"  —  DOUBLES! You'll roll again.":""}`);
+    if(d1===d2){ doubles++; if(doubles===3){ log("Three doubles — go to jail!"); setNote("Three doubles in a row — go to Jail!"); goToJail(p); break; } }
+    await moveSteps(p,d1+d2);
+    if(p.bankrupt) break;
+    await resolveLanding(p); render();
+    if(p.bankrupt||p.inJail) break;
+    if(d1!==d2) break;
+  }
+  await endPhase(p);
+}
+async function endPhase(p){
+  if(p.bankrupt) return;
+  const rollBtn=$("rollBtn"), endBtn=$("endBtn");
+  rollBtn.disabled=true; endBtn.disabled=false;
+  setTurnInfo(`Build or mortgage if you like, then End Turn.`); render();
+  await waitClick(endBtn);
+  endBtn.disabled=true; S.allowManage=false; render();
+}
+async function aiTurn(p){
+  S.allowManage=false; setTurnInfo(`${p.name}'s turn…`); render(); await sleep(450);
+  if(p.inJail){ const res=await aiJail(p); render(); await sleep(300);
+    if(!res.freed || res.moved){ if(!p.bankrupt) aiManage(p); render(); await sleep(300); return; } }
+  let doubles=0;
+  while(true){
+    const [d1,d2]=rollDiceVals();
+    log(`${p.name} rolls ${d1}+${d2}${d1===d2?" (doubles)":""}.`);
+    setNote(`${p.name} rolled ${d1} + ${d2} = ${d1+d2}${d1===d2?"  —  doubles, rolls again":""}`);
+    render(); await sleep(350);
+    if(d1===d2){ doubles++; if(doubles===3){ log("Three doubles — jail!"); goToJail(p); break; } }
+    await moveSteps(p,d1+d2);
+    if(p.bankrupt) break;
+    await resolveLanding(p); render(); await sleep(300);
+    if(p.bankrupt||p.inJail) break;
+    if(d1!==d2) break;
+  }
+  if(!p.bankrupt) aiManage(p);
+  if(!p.bankrupt) await aiMakeOffer(p);   // bots can table buyout offers once the board is full
+  render(); await sleep(350);
+}
+async function gameLoop(){
+  let safety=0;
+  while(active().length>1 && safety++<100000){
+    const p=cur();
+    if(!p.bankrupt){ if(p.isAI) await aiTurn(p); else await humanTurn(p); }
+    if(active().length<=1) break;
+    do { S.current=(S.current+1)%S.players.length; } while(S.players[S.current].bankrupt);
+  }
+  const w=active(); render();
+  if(w.length===1){
+    const champ=w[0];
+    setTurnInfo(`${champ.name} wins!`);
+    aiSay(champ,"win",1);
+    let extra="";
+    if(GAME_MODE==="tycoon" && GAME_POT>0){
+      if(!champ.isAI){ WALLET.xnt += GAME_POT; extra=`<br><br>You take the whole pot — <b style="color:var(--cash)">+${GAME_POT} XNT</b>! Wallet: <b>${WALLET.xnt} XNT</b>.`; }
+      else { extra=`<br><br>The <b>${GAME_POT} XNT</b> pot goes to ${champ.name}. Your wallet: <b>${WALLET.xnt} XNT</b>.`; }
+    }
+    await modal("Game Over", `<b>${champ.name}</b> wins the game with $${champ.cash}!${extra}`, [{label:"Back to Menu",value:"x",cls:"good"}]);
+    returnToLobby();
+  }
+}
+
+/* ---------------- Setup ---------------- */
+function startGame(numAI, myName, myTokenIdx){
+  GAME_MODE="local"; GAME_POT=0;
+  const names=["HAL","Rosie","Marvin"];
+  const list=[{name:myName||"You", isAI:false}];
+  for(let i=0;i<numAI;i++) list.push({name:names[i], isAI:true});
+  // honour the human's chosen puck colour; give the AIs the remaining colours
+  const ti = (myTokenIdx==null ? 0 : myTokenIdx);
+  const rest = PCOLORS.filter((_,i)=>i!==ti);
+  let aiC=0;
+  S = {
+    players:list.map((pl,i)=>({id:i,name:pl.name,isAI:pl.isAI,
+      color: pl.isAI ? rest[aiC++] : PCOLORS[ti],
+      pos:0,cash:1500,
+      props:new Set(),inJail:false,jailTurns:0,jailCards:0,bankrupt:false})),
+    current:0, owner:{}, houses:{}, mortgaged:new Set(),
+    bankHouses:32, bankHotels:12, lastRoll:[0,0],
+    chanceDeck:shuffle(CHANCE.slice()), chestDeck:shuffle(CHEST.slice()),
+    chanceI:0, chestI:0, log:[], chat:[], allowManage:false,
+  };
+  S.current = Math.floor(Math.random()*S.players.length);   // random first move
+  enterGame();
+  ensureAudio(); startMusic();   // unlock audio + start ambient track within the Start-button gesture
+  buildBoard(); buildTokens(); render();
+  log("Game start! Everyone gets $1500.");
+  log(`${cur().name} goes first.`);
+  gameLoop();
+}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+/* ================= Pre-game screen helpers ================= */
+function showStart(){ const w=$("wrap"); if(w) w.style.display="none"; const s=$("startScreen"); if(s) s.style.display="flex"; }
+function enterGame(){ const s=$("startScreen"); if(s){ s.style.display="none"; s.innerHTML=""; } const w=$("wrap"); if(w) w.style.display=""; const o=$("overlay"); if(o) o.style.display="none"; }
+// Tear the current game down and return to the lobby WITHOUT reloading, so the
+// in-memory XNT wallet (wager already deducted / winnings already credited) is preserved.
+function returnToLobby(){
+  S=null; GAME_MODE="local"; GAME_POT=0;
+  try{ stopMusic(); }catch(e){}
+  sessCleanupTimers();
+  if(SESS.channel){ try{ sessSend({t:"leave"}); }catch(e){} try{ SESS.channel.close(); }catch(e){} SESS.channel=null; }
+  if(SESS.isHost){ if(LOBBY.hbTimer){ clearInterval(LOBBY.hbTimer); LOBBY.hbTimer=null; } try{ lobbySend({t:"closed", id:SESS.id}); }catch(e){} }
+  SESS.id=null; SESS.isHost=false; SESS.players=[]; SESS.started=false; SESS.mode="classic"; SESS.stake=0; SESS.viewing=false; SESS.stakeSig=null;
+  const o=$("overlay"); if(o){ o.style.display="none"; o.innerHTML=""; }
+  const w=$("wrap"); if(w) w.style.display="none";
+  enterMainLobby(LOBBY.name);
+}
+// Chapter 7 — file for bankruptcy and leave the game (forfeiting any wager)
+function chapter7(){
+  const wager = (GAME_MODE==="tycoon" && GAME_POT>0);
+  const body = wager
+    ? "Declaring <b>Chapter 7</b> liquidates your assets and ends the game. You <b>forfeit your wager</b> — your XNT stake is lost."
+    : "Declaring <b>Chapter 7</b> liquidates your assets, ends this game, and returns you to the main screen.";
+  modal("File for Chapter 7?", body,
+    [{label:"Stay In", value:"no", cls:"sec"}, {label:"File Chapter 7", value:"yes", cls:"warn"}])
+    .then(a=>{ if(a==="yes") returnToLobby(); });
+}
+
+/* ================= Main menu ================= */
+function showMainMenu(){
+  const ov=$("startScreen");
+  ov.innerHTML=`<div class="modal" style="text-align:center">
+    <h1 class="title">RENT DAY</h1>
+    <div class="subtitle">VINTAGE EDITION &middot; EST. MCMXXXV</div>
+    <div class="mbody" style="margin-bottom:16px">Choose how to play.</div>
+    <div class="mbtns" style="justify-content:center; flex-direction:column; gap:10px">
+      <button class="btn good" id="mmSingle">Play vs Computer</button>
+      <button class="btn sec" id="mmMulti">Multiplayer Room</button>
+    </div>
+  </div>`;
+  showStart();
+  ov.querySelector("#mmSingle").onclick=()=>showSetup();
+  ov.querySelector("#mmMulti").onclick=()=>enterMainLobby();
+}
+
+/* ================= Multiplayer room lobby (same-computer windows, via BroadcastChannel) ================= */
+const MP = { peerId:Math.random().toString(36).slice(2,9), code:null, channel:null, isHost:false, roster:[], myName:"Player", started:false };
+function mpSupported(){ return typeof BroadcastChannel !== "undefined"; }
+function mpMakeCode(){ const cs="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s=""; for(let i=0;i<4;i++) s+=cs[Math.floor(Math.random()*cs.length)]; return s; }
+function mpOpen(code){
+  if(MP.channel){ try{ MP.channel.close(); }catch(e){} }
+  MP.code=code;
+  MP.channel=new BroadcastChannel("payday-room-"+code);
+  MP.channel.onmessage = e=>mpOnMessage(e.data);
+}
+function mpSend(msg){ if(MP.channel) MP.channel.postMessage(Object.assign({from:MP.peerId}, msg)); }
+function mpFreeColor(){ const used=MP.roster.map(p=>p.color); return PCOLORS.find(c=>!used.includes(c)) || PCOLORS[MP.roster.length%PCOLORS.length]; }
+function mpHost(name){
+  MP.isHost=true; MP.myName=name||"Host"; MP.started=false;
+  mpOpen(mpMakeCode());
+  MP.roster=[{id:MP.peerId, name:MP.myName, color:PCOLORS[0], ready:true, host:true}];
+  renderLobby();
+}
+function mpJoin(name, code){
+  MP.isHost=false; MP.myName=name||"Player"; MP.started=false; MP.roster=[];
+  mpOpen(code);
+  mpSend({t:"join", name:MP.myName});
+  renderLobby("Joining room "+code+"…");
+}
+function mpOnMessage(d){
+  if(!d || d.from===MP.peerId) return;
+  if(MP.isHost){
+    if(d.t==="join"){
+      if(!MP.roster.find(p=>p.id===d.from) && MP.roster.length<4)
+        MP.roster.push({id:d.from, name:(d.name||"Player").slice(0,12), color:mpFreeColor(), ready:false, host:false});
+      mpBroadcastRoster();
+    } else if(d.t==="update"){
+      const p=MP.roster.find(p=>p.id===d.from);
+      if(p){ if(d.name) p.name=d.name.slice(0,12); if(typeof d.ready==="boolean") p.ready=d.ready; }
+      mpBroadcastRoster();
+    } else if(d.t==="leave"){
+      MP.roster=MP.roster.filter(p=>p.id!==d.from); mpBroadcastRoster();
+    } else if(d.t==="hello"){ mpBroadcastRoster(); }
+  } else {
+    if(d.t==="roster"){ MP.roster=d.roster||[]; MP.code=d.code||MP.code; if(!MP.started) renderLobby(); }
+    else if(d.t==="start"){ MP.started=true; startRosterGame(d.roster||MP.roster, MP.peerId); }
+  }
+}
+function mpBroadcastRoster(){ mpSend({t:"roster", roster:MP.roster, code:MP.code}); if(!MP.started) renderLobby(); }
+function mpToggleReady(){
+  const me=MP.roster.find(p=>p.id===MP.peerId);
+  if(MP.isHost){ if(me) me.ready=!me.ready; mpBroadcastRoster(); }
+  else { mpSend({t:"update", ready:!(me&&me.ready)}); }
+}
+function mpLeave(){
+  mpSend({t:"leave"});
+  if(MP.channel){ try{ MP.channel.close(); }catch(e){} MP.channel=null; }
+  MP.isHost=false; MP.roster=[]; MP.code=null;
+  showMainMenu();
+}
+function mpHostStart(){
+  MP.started=true;
+  mpSend({t:"start", roster:MP.roster});
+  startRosterGame(MP.roster, MP.peerId);
+}
+function showLobbyEntry(){
+  const ov=$("startScreen");
+  if(!mpSupported()){
+    ov.innerHTML=`<div class="modal"><h3>Multiplayer Room</h3>
+      <div class="mbody">This browser can't open cross-window rooms (no BroadcastChannel support). You can still play against the computer.</div>
+      <div class="mbtns"><button class="btn sec" id="mpBack2">Back</button></div></div>`;
+    showStart(); ov.querySelector("#mpBack2").onclick=showMainMenu;
+    return;
+  }
+  ov.innerHTML=`<div class="modal"><h3>Multiplayer Room</h3>
+    <div class="mbody">
+      Open this game in another browser window on this computer to play together.
+      <div class="row" style="margin-top:10px"><label>Your name</label><input type="text" id="mpName" value="${MP.myName}" maxlength="12"></div>
+      <div class="row"><label>Room code</label><input type="text" id="mpCodeIn" placeholder="ABCD" maxlength="4" style="text-transform:uppercase; width:96px; letter-spacing:2px"></div>
+      <div id="mpMsg" style="min-height:16px; color:var(--redbar); font-weight:600; font-size:12px"></div>
+    </div>
+    <div class="mbtns">
+      <button class="btn sec" id="mpBack">Back</button>
+      <button class="btn" id="mpJoinBtn">Join</button>
+      <button class="btn good" id="mpHostBtn">Host New Room</button>
+    </div></div>`;
+  showStart();
+  ov.querySelector("#mpBack").onclick=showMainMenu;
+  ov.querySelector("#mpHostBtn").onclick=()=>{ const n=ov.querySelector("#mpName").value.trim()||"Host"; mpHost(n); };
+  ov.querySelector("#mpJoinBtn").onclick=()=>{
+    const n=ov.querySelector("#mpName").value.trim()||"Player";
+    const c=ov.querySelector("#mpCodeIn").value.trim().toUpperCase();
+    if(c.length<3){ ov.querySelector("#mpMsg").textContent="Enter the room code from the host."; return; }
+    mpJoin(n, c);
+  };
+}
+function renderLobby(status){
+  if(MP.started) return;
+  const ov=$("startScreen");
+  const me=MP.roster.find(p=>p.id===MP.peerId);
+  const meReady=!!(me && me.ready);
+  const canStart=MP.isHost && MP.roster.length>=2 && MP.roster.every(p=>p.ready);
+  ov.innerHTML=`<div class="modal"><h3>Room ${MP.code||"…"}</h3>
+    <div class="mbody">
+      <div style="text-align:center; margin-bottom:10px">Share code <b style="font-size:22px; letter-spacing:4px; color:var(--deepred)">${MP.code||"…"}</b><br><span style="font-size:11px; color:var(--muted)">others open the game in a new window and Join with this code</span></div>
+      <div id="mpRoster" style="display:flex; flex-direction:column; gap:6px"></div>
+      ${status?`<div style="text-align:center; color:var(--muted); margin-top:8px; font-size:12px">${status}</div>`:""}
+      ${MP.isHost?`<div style="text-align:center; color:var(--muted); margin-top:8px; font-size:11px">Start enabled once everyone is Ready (2–4 players).</div>`:""}
+    </div>
+    <div class="mbtns">
+      <button class="btn sec" id="mpLeave">Leave</button>
+      <button class="btn ${meReady?'warn':'good'}" id="mpReady">${meReady?'Not Ready':'Ready'}</button>
+      ${MP.isHost?`<button class="btn good" id="mpStart" ${canStart?'':'disabled'}>Start Game</button>`:''}
+    </div></div>`;
+  showStart();
+  const list=ov.querySelector("#mpRoster");
+  MP.roster.forEach(p=>{
+    const row=document.createElement("div"); row.className="pl";
+    row.innerHTML=`<span class="dot" style="background:${p.color}"></span>
+      <span class="info"><span class="nm">${p.name}${p.id===MP.peerId?" (you)":""}${p.host?" · host":""}</span></span>
+      <span class="vals"><span class="${p.ready?'cash':'net'}" style="font-weight:700">${p.ready?'READY':'…'}</span></span>`;
+    list.appendChild(row);
+  });
+  for(let k=MP.roster.length; k<4; k++){           // open seats for staging clarity
+    const row=document.createElement("div"); row.className="pl"; row.style.opacity=".5";
+    row.innerHTML=`<span class="dot" style="background:#cdbf99"></span>
+      <span class="info"><span class="nm" style="font-style:italic; color:var(--muted)">Open seat</span></span>
+      <span class="vals"><span class="net">waiting…</span></span>`;
+    list.appendChild(row);
+  }
+  const rb=ov.querySelector("#mpReady"); if(rb) rb.onclick=mpToggleReady;
+  const lv=ov.querySelector("#mpLeave"); if(lv) lv.onclick=mpLeave;
+  const st=ov.querySelector("#mpStart"); if(st) st.onclick=mpHostStart;
+}
+// start a game seeded from the lobby roster (local seat is you; others run as AI until live sync — stage 2)
+function startRosterGame(roster, myId, mode, pot){
+  GAME_MODE = mode || "local"; GAME_POT = pot || 0;
+  const list=(roster&&roster.length?roster:[{id:myId,name:"You",color:PCOLORS[0]}]);
+  S = {
+    players:list.map((pl,i)=>({id:i, name:pl.name||("P"+(i+1)), isAI: pl.id!==myId,
+      color: pl.color||PCOLORS[i%PCOLORS.length], pos:0, cash:1500,
+      props:new Set(), inJail:false, jailTurns:0, jailCards:0, bankrupt:false})),
+    current:0, owner:{}, houses:{}, mortgaged:new Set(),
+    bankHouses:32, bankHotels:12, lastRoll:[0,0],
+    chanceDeck:shuffle(CHANCE.slice()), chestDeck:shuffle(CHEST.slice()),
+    chanceI:0, chestI:0, log:[], chat:[], allowManage:false,
+  };
+  S.current = Math.floor(Math.random()*S.players.length);   // random first move
+  enterGame();
+  ensureAudio(); startMusic();
+  buildBoard(); buildTokens(); render();
+  log("Multiplayer game start! (live turn relay is coming next — other seats play as AI for now)");
+  log(`${cur().name} goes first.`);
+  gameLoop();
+}
+
+// quick game vs bots: open the board, count down 5s, then begin
+function playAI(){
+  GAME_MODE="local"; GAME_POT=0;
+  const botNames=["HAL","Rosie","Marvin"];
+  const tok=Math.floor(Math.random()*PCOLORS.length);   // token dealt at random
+  const rest=PCOLORS.filter((_,i)=>i!==tok);
+  const list=[{name:(LOBBY.name||"You").slice(0,12), isAI:false, color:PCOLORS[tok]}];
+  for(let i=0;i<3;i++) list.push({name:botNames[i], isAI:true, color:rest[i]});
+  S = {
+    players:list.map((pl,i)=>({id:i, name:pl.name, isAI:pl.isAI, color:pl.color, pos:0, cash:1500,
+      props:new Set(), inJail:false, jailTurns:0, jailCards:0, bankrupt:false})),
+    current:0, owner:{}, houses:{}, mortgaged:new Set(), bankHouses:32, bankHotels:12, lastRoll:[0,0],
+    chanceDeck:shuffle(CHANCE.slice()), chestDeck:shuffle(CHEST.slice()), chanceI:0, chestI:0, log:[], chat:[], allowManage:false,
+  };
+  S.current = Math.floor(Math.random()*S.players.length);
+  enterGame(); ensureAudio(); startMusic();
+  buildBoard(); buildTokens(); render();
+  log("Play AI — game vs bots.");
+  countdownThenStart(5);
+}
+function countdownThenStart(secs){
+  const ov=$("overlay"); let n=secs;
+  const paint=()=>{ ov.innerHTML=`<div class="modal" style="text-align:center"><h3>Get Ready</h3>
+    <div class="mbody"><div style="font-family:var(--deco);font-size:64px;line-height:1;color:var(--deepred);text-shadow:0 2px 0 var(--gold)">${n}</div>
+    <div style="color:var(--muted);font-size:13px;margin-top:8px">${cur().name} goes first &middot; game begins…</div></div></div>`;
+    ov.style.display="flex"; };
+  paint();
+  const t=setInterval(()=>{ n--; if(n<=0){ clearInterval(t); ov.style.display="none"; ov.innerHTML=""; log(`${cur().name} goes first.`); gameLoop(); } else paint(); }, 1000);
+}
+
+/* ================= Main multiplayer lobby (session browser + chat + modes) ================= */
+const LOBBY = { name:"Player", channel:null, sessions:{}, chat:[], peers:{}, mode:"free", soloTok:0, pruneTimer:null, presTimer:null, hbTimer:null, active:false };
+const SESS  = { id:null, channel:null, isHost:false, players:[], chat:[], startsAt:0, countdownTimer:null, tickTimer:null, started:false, mode:"classic", stake:0, pot:0, stakeSig:null, viewing:false };
+const SESS_SECONDS = 20;
+const WALLET = { xnt: 5000 };          // your XNT (the trade token); winner-takes-all stakes
+const TYCOON_FEE = 1500;
+let GAME_MODE = "local", GAME_POT = 0;
+function lobbySupported(){ return typeof BroadcastChannel !== "undefined"; }
+function flashLobby(msg){ const m=$("mlMsg"); if(m){ m.textContent=msg; clearTimeout(flashLobby._t); flashLobby._t=setTimeout(()=>{ if($("mlMsg")) $("mlMsg").textContent=""; }, 3500); } }
+
+/* ================= X1 wallet integration (Solana-fork; modeled on x1 tetris battle) =================
+   Flow: connect a master wallet → it signs once → derive a deterministic session key on X1 →
+   session key signs stakes with no popups. Balances read from the X1 RPC. Degrades gracefully. */
+const X1 = { provider:null, type:"", master:null, session:null, sessionKp:null, balance:null, rpc:"https://rpc.x1.xyz", connection:null, busy:false, err:"" };
+const X1_DERIVE_MSG = "RENT DAY — derive X1 session key v1";
+function x1LibsReady(){ return (typeof nacl!=="undefined") && (typeof solanaWeb3!=="undefined"); }
+function x1Connected(){ return !!X1.master; }
+function x1Short(a){ return a ? a.slice(0,4)+"…"+a.slice(-4) : ""; }
+function x1Providers(){
+  const out=[], seen=new Set();
+  const add=(name,p)=>{ if(p && !seen.has(p)){ seen.add(p); out.push({name,p}); } };
+  if(window.backpack && window.backpack.solana) add("Backpack", window.backpack.solana);
+  if(window.solana && window.solana.isPhantom) add("Phantom", window.solana);
+  if(window.solflare && window.solflare.isSolflare) add("Solflare", window.solflare);
+  if(window.solana) add("X1 Wallet", window.solana);
+  return out;
+}
+async function x1Connect(provider, name){
+  if(!x1LibsReady()){ X1.err="Wallet libraries didn't load (are you offline?)."; renderWalletPanel(); return; }
+  X1.busy=true; X1.err=""; renderWalletPanel();
+  try{
+    const res = await provider.connect();
+    const pk = provider.publicKey || (res && res.publicKey);
+    if(!pk) throw new Error("No public key from wallet.");
+    X1.provider=provider; X1.type=name||"Wallet"; X1.master=pk.toString();
+    // derive deterministic session key from a single signature
+    const enc = new TextEncoder().encode(X1_DERIVE_MSG);
+    const out = await provider.signMessage(enc, "utf8");
+    const sig = out && out.signature ? out.signature : out;
+    const seed = nacl.hash(Uint8Array.from(sig)).slice(0,32);
+    X1.sessionKp = nacl.sign.keyPair.fromSeed(seed);
+    X1.session = new solanaWeb3.PublicKey(X1.sessionKp.publicKey).toBase58();
+    await x1RefreshBalance();
+    if(LOBBY) LOBBY.name = x1Short(X1.master);      // tie identity to wallet
+  }catch(e){ X1.err = (e && e.message) ? e.message : "Connection cancelled."; X1.master=null; X1.session=null; }
+  X1.busy=false; renderWalletPanel();
+}
+async function x1RefreshBalance(){
+  if(!x1Connected() || !x1LibsReady()){ return; }
+  try{
+    if(!X1.connection) X1.connection = new solanaWeb3.Connection(X1.rpc, "confirmed");
+    const lamports = await X1.connection.getBalance(new solanaWeb3.PublicKey(X1.master));
+    X1.balance = lamports/1e9;
+  }catch(e){ X1.balance=null; X1.err="Couldn't reach X1 RPC ("+X1.rpc+")."; }
+}
+function x1Disconnect(){
+  try{ if(X1.provider && X1.provider.disconnect) X1.provider.disconnect(); }catch(e){}
+  X1.provider=null; X1.type=""; X1.master=null; X1.session=null; X1.sessionKp=null; X1.balance=null; X1.connection=null; X1.err="";
+}
+// session-key signed "stake intent" (no popup), mirroring battle.html's signed scores
+function x1SignStake(amount, room){
+  if(!X1.sessionKp || typeof nacl==="undefined") return null;
+  const msg = new TextEncoder().encode(`STAKE ${amount} XNT room ${room} by ${X1.master}`);
+  const sig = nacl.sign.detached(msg, X1.sessionKp.secretKey);
+  return btoa(String.fromCharCode.apply(null, sig));
+}
+function renderWalletPanel(){
+  const ov=$("startScreen");
+  const row=(k,v)=>`<div style="display:flex;gap:8px;font-size:12px;margin:3px 0"><span style="color:var(--muted);min-width:64px">${k}</span><span style="font-family:var(--cond);word-break:break-all">${v||"—"}</span></div>`;
+  let inner;
+  if(x1Connected()){
+    inner = `<div class="mbody" style="text-align:left">
+      ${row("Type", X1.type)}
+      ${row("Master", X1.master)}
+      ${row("Session", X1.session)}
+      ${row("Balance", X1.balance!=null ? X1.balance.toFixed(3)+" XNT" : "(RPC unavailable)")}
+      ${row("Treasury", "— (needs backend)")}
+      ${row("Escrow", "— (needs backend)")}
+      <div class="row" style="margin-top:8px"><label style="font-size:11px">RPC</label><input type="text" id="x1rpc" value="${X1.rpc}" style="flex:1;min-width:0;font-size:11px"></div>
+      ${X1.err?`<div style="color:var(--redbar);font-size:11px;margin-top:6px">${X1.err}</div>`:""}
+      <div style="font-size:11px;color:var(--muted);margin-top:8px">Session key signs stakes with no popup. On-chain escrow/settlement requires the X1 treasury backend.</div>
+    </div>
+    <div class="mbtns"><button class="btn sec" id="x1Refresh">Refresh</button><button class="btn warn" id="x1Disc">Disconnect</button><button class="btn good" id="x1Close">Done</button></div>`;
+  } else {
+    const provs = x1Providers();
+    let pick;
+    if(!x1LibsReady()) pick = `<div class="ml-empty">Wallet libraries didn't load — check your connection and reopen.</div>`;
+    else if(!provs.length) pick = `<div class="ml-empty">No X1 / Solana wallet detected. Install a wallet (e.g. Backpack) and set its network to X1, then Rescan.</div>`;
+    else pick = provs.map((p,i)=>`<button class="btn good" style="display:block;width:100%;margin:6px 0" data-i="${i}">Connect ${p.name}</button>`).join("");
+    inner = `<div class="mbody" style="text-align:left">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Master wallet signs once to derive a deterministic session wallet on X1. Same master = same session.</div>
+      ${pick}
+      ${X1.busy?`<div style="color:var(--blue);font-size:12px;margin-top:6px">Connecting…</div>`:""}
+      ${X1.err?`<div style="color:var(--redbar);font-size:11px;margin-top:6px">${X1.err}</div>`:""}
+    </div>
+    <div class="mbtns"><button class="btn sec" id="x1Rescan">Rescan ↻</button><button class="btn sec" id="x1Close">Close</button></div>`;
+  }
+  ov.innerHTML=`<div class="modal"><h3>X1 Wallet</h3>${inner}</div>`;
+  showStart();
+  const close=ov.querySelector("#x1Close"); if(close) close.onclick=()=>{ if(LOBBY.active) renderMainLobby(); else enterMainLobby(); };
+  const rescan=ov.querySelector("#x1Rescan"); if(rescan) rescan.onclick=renderWalletPanel;
+  const refresh=ov.querySelector("#x1Refresh"); if(refresh) refresh.onclick=async()=>{ const r=ov.querySelector("#x1rpc"); if(r){ X1.rpc=r.value.trim()||X1.rpc; X1.connection=null; } await x1RefreshBalance(); renderWalletPanel(); };
+  const disc=ov.querySelector("#x1Disc"); if(disc) disc.onclick=()=>{ x1Disconnect(); renderWalletPanel(); };
+  ov.querySelectorAll("button[data-i]").forEach(b=>{ b.onclick=()=>{ const provs=x1Providers(); const sel=provs[+b.getAttribute("data-i")]; if(sel) x1Connect(sel.p, sel.name); }; });
+}
+function lobbySend(m){ if(LOBBY.channel) LOBBY.channel.postMessage(Object.assign({from:MP.peerId}, m)); }
+function sessSend(m){ if(SESS.channel) SESS.channel.postMessage(Object.assign({from:MP.peerId}, m)); }
+
+function enterMainLobby(name){
+  if(name) LOBBY.name=name;
+  LOBBY.active=true; LOBBY.sessions={}; LOBBY.peers={};
+  if(lobbySupported()){
+    if(!LOBBY.channel){ LOBBY.channel=new BroadcastChannel("payday-lobby"); LOBBY.channel.onmessage=e=>lobbyOnMsg(e.data); }
+    lobbySend({t:"sessions?"}); lobbyPresence();
+    if(LOBBY.pruneTimer) clearInterval(LOBBY.pruneTimer);
+    LOBBY.pruneTimer=setInterval(lobbyPrune, 2000);
+    if(LOBBY.presTimer) clearInterval(LOBBY.presTimer);
+    LOBBY.presTimer=setInterval(lobbyPresence, 2500);
+  }
+  renderMainLobby();
+}
+function leaveMainLobby(){
+  LOBBY.active=false;
+  if(LOBBY.pruneTimer){ clearInterval(LOBBY.pruneTimer); LOBBY.pruneTimer=null; }
+  if(LOBBY.presTimer){ clearInterval(LOBBY.presTimer); LOBBY.presTimer=null; }
+  if(LOBBY.channel){ lobbySend({t:"bye", name:LOBBY.name}); try{ LOBBY.channel.close(); }catch(e){} LOBBY.channel=null; }
+  LOBBY.peers={};
+  enterMainLobby();
+}
+function lobbyPresence(){ lobbySend({t:"hi", name:LOBBY.name}); }
+function lobbyCount(){ return 1 + Object.keys(LOBBY.peers).length; }
+function updateLobbyCount(){ const el=$("lobbyCount"); if(el){ const n=lobbyCount(); el.textContent = n+" online"; } }
+function lobbyPrune(){
+  const now=Date.now(); let changed=false, pchg=false;
+  Object.keys(LOBBY.sessions).forEach(id=>{ if(now-(LOBBY.sessions[id].seen||0) > 7000){ delete LOBBY.sessions[id]; changed=true; } });
+  Object.keys(LOBBY.peers).forEach(id=>{ if(now-(LOBBY.peers[id].seen||0) > 7000){
+    const nm=LOBBY.peers[id].name; delete LOBBY.peers[id]; pchg=true; pushLobbyChat({sys:true, text:`${nm||"A player"} left the lobby.`}); } });
+  if(changed) renderSessionsList();
+  if(pchg) updateLobbyCount();
+}
+function pushLobbyChat(m){ LOBBY.chat.push(m); if(LOBBY.chat.length>140) LOBBY.chat.shift(); renderLobbyChat(); }
+function lobbyOnMsg(d){
+  if(!d || d.from===MP.peerId) return;
+  if(d.t==="session"){ if(d.s && d.s.state==="open"){ LOBBY.sessions[d.s.id]=Object.assign({}, d.s, {seen:Date.now()}); } else if(d.s){ delete LOBBY.sessions[d.s.id]; } renderSessionsList(); }
+  else if(d.t==="closed"){ delete LOBBY.sessions[d.id]; renderSessionsList(); }
+  else if(d.t==="sessions?"){ if(SESS.isHost && !SESS.started) announceSession(); lobbyPresence(); }
+  else if(d.t==="chat"){ pushLobbyChat({name:d.name, text:d.text}); }
+  else if(d.t==="hi"){
+    const isNew = !LOBBY.peers[d.from];
+    LOBBY.peers[d.from] = {name:d.name, seen:Date.now()};
+    if(isNew){ pushLobbyChat({sys:true, text:`${d.name||"A player"} joined the lobby.`}); lobbyPresence(); }
+    updateLobbyCount();
+  }
+  else if(d.t==="bye"){ if(LOBBY.peers[d.from]){ const nm=LOBBY.peers[d.from].name; delete LOBBY.peers[d.from]; pushLobbyChat({sys:true, text:`${nm||"A player"} left the lobby.`}); updateLobbyCount(); } }
+}
+function announceSession(){
+  lobbySend({t:"session", s:{ id:SESS.id, hostName:(SESS.players[0]||{}).name||LOBBY.name, mode:SESS.mode||"classic",
+    stake:SESS.stake||0, count:SESS.players.length, max:4, startsAt:SESS.startsAt, state:SESS.started?"closed":"open" }});
+}
+function lobbySendChat(text){
+  text=(text||"").trim(); if(!text) return;
+  pushLobbyChat({name:LOBBY.name, text, me:true});
+  lobbySend({t:"chat", name:LOBBY.name, text});
+}
+
+/* ----- sessions ----- */
+function createSession(mode, stake){
+  mode = mode||"classic";
+  const wager = (mode==="tycoon") ? Math.max(0, Math.round(stake==null?TYCOON_FEE:stake)) : 0;
+  if(wager>0){
+    if(WALLET.xnt < wager){ flashLobby("Not enough XNT — this table needs "+wager+" XNT to enter."); return; }
+    WALLET.xnt -= wager;
+  }
+  SESS.id=mpMakeCode(); SESS.isHost=true; SESS.started=false; SESS.mode=mode; SESS.stake=wager;
+  SESS.pot = wager;
+  SESS.chat=[{sys:true, text:"Table created — waiting for players to join."}];
+  SESS.players=[{id:MP.peerId, name:LOBBY.name, color:PCOLORS[0], bot:false, host:true}];
+  SESS.startsAt = (mode==="tycoon"? 0 : Date.now()+SESS_SECONDS*1000);
+  SESS.channel=new BroadcastChannel("payday-sess-"+SESS.id);
+  SESS.channel.onmessage=e=>sessOnMsg(e.data);
+  if(wager>0 && x1Connected()) SESS.stakeSig = x1SignStake(wager, SESS.id);
+  announceSession();
+  if(LOBBY.hbTimer) clearInterval(LOBBY.hbTimer);
+  LOBBY.hbTimer=setInterval(announceSession, 2500);
+  if(mode==="classic") scheduleSessionStart();   // Tycoon waits until all 4 seats are filled
+  renderSession();
+}
+function joinSession(id){
+  const s=LOBBY.sessions[id];
+  const mode=(s&&s.mode)||"classic";
+  const wager=(mode==="tycoon") ? Math.max(0, Math.round((s&&s.stake!=null)?s.stake:TYCOON_FEE)) : 0;
+  if(wager>0){
+    if(WALLET.xnt < wager){ flashLobby("Not enough XNT — joining this table costs "+wager+" XNT."); return; }
+    WALLET.xnt -= wager;
+  }
+  SESS.id=id; SESS.isHost=false; SESS.started=false; SESS.mode=mode; SESS.stake=wager; SESS.pot=0; SESS.players=[];
+  SESS.chat=[{sys:true, text:"You joined — waiting for the table to fill."}];
+  SESS.startsAt=(s&&s.startsAt)||(mode==="tycoon"?0:Date.now()+SESS_SECONDS*1000);
+  SESS.channel=new BroadcastChannel("payday-sess-"+id);
+  SESS.channel.onmessage=e=>sessOnMsg(e.data);
+  if(wager>0 && x1Connected()) SESS.stakeSig = x1SignStake(wager, id);
+  sessSend({t:"join", name:LOBBY.name});
+  renderSession("Joining table…");
+}
+// choose Free Play or an XNT wager when creating a session
+function chooseCreate(){
+  const ov=$("startScreen");
+  const bal = (x1Connected()&&X1.balance!=null) ? X1.balance.toFixed(2)+" XNT (X1)" : WALLET.xnt+" XNT";
+  ov.innerHTML=`<div class="modal"><h3>Create a Rent Day</h3>
+    <div class="mbody" style="text-align:left">
+      <div style="margin-bottom:12px">Choose how this table plays:</div>
+      <div class="ml-sess" style="cursor:default"><span><span class="nm">Free Play</span><br><span class="meta">No stakes &middot; 20s to gather &middot; empty seats become bots</span></span>
+        <button class="btn good" id="ccFree">Free</button></div>
+      <div class="ml-sess" style="cursor:default; flex-wrap:wrap; gap:8px"><span style="flex:1 1 130px"><span class="nm">Wager XNT</span><br><span class="meta">Winner takes all &middot; 4 players &middot; no bots</span></span>
+        <span style="display:flex; align-items:center; gap:6px; margin-left:auto">
+          <input type="text" id="ccAmt" value="${TYCOON_FEE}" inputmode="numeric" style="width:84px; text-align:center">
+          <span style="font-size:11px; color:var(--muted)">XNT</span>
+          <button class="btn warn" id="ccWager">Wager</button></span></div>
+      <div style="font-size:11px; color:var(--muted); margin-top:10px">Your wallet: <b>${bal}</b></div>
+      <div id="ccMsg" style="min-height:16px; color:var(--redbar); font-weight:600; font-size:12px; margin-top:4px"></div>
+    </div>
+    <div class="mbtns"><button class="btn sec" id="ccCancel">Cancel</button></div></div>`;
+  showStart();
+  ov.querySelector("#ccCancel").onclick=renderMainLobby;
+  ov.querySelector("#ccFree").onclick=()=>createSession("classic");
+  ov.querySelector("#ccWager").onclick=()=>{
+    const amt=Math.round(parseFloat(ov.querySelector("#ccAmt").value)||0);
+    const msg=ov.querySelector("#ccMsg");
+    if(amt<100){ msg.textContent="Minimum wager is 100 XNT."; return; }
+    if(WALLET.xnt<amt){ msg.textContent="Not enough XNT for that wager (you have "+WALLET.xnt+")."; return; }
+    createSession("tycoon", amt);
+  };
+}
+function sessBroadcast(){
+  sessSend({t:"roster", players:SESS.players, startsAt:SESS.startsAt});
+  if(SESS.started) return;
+  if(SESS.viewing) renderSession();
+  else { const r=$("lbResume"); if(r) r.textContent=`Resume your table - room ${SESS.id} (${SESS.players.length}/4)`; }
+}
+function sessOnMsg(d){
+  if(!d || d.from===MP.peerId) return;
+  if(d.t==="chat"){ sessPushChat(d.sys?{sys:true,text:d.text}:{name:d.name,text:d.text}); return; }
+  if(SESS.isHost){
+    if(d.t==="join"){
+      if(!SESS.players.find(p=>p.id===d.from) && SESS.players.length<4){
+        const used=SESS.players.map(p=>p.color);
+        const color=PCOLORS.find(c=>!used.includes(c))||PCOLORS[SESS.players.length%4];
+        SESS.players.push({id:d.from, name:(d.name||"Player").slice(0,12), color, bot:false, host:false});
+        sessChatSystem(`${(d.name||"A player").slice(0,12)} joined the table.`);
+      }
+      sessBroadcast(); announceSession();
+      if(SESS.players.length>=4){
+        if(SESS.mode==="tycoon"){ sessBroadcast(); hostStartSession(); }       // all 4 seats taken → start
+        else { SESS.startsAt=Date.now()+2000; scheduleSessionStart(); sessBroadcast(); }
+      }
+    } else if(d.t==="leave"){
+      SESS.players=SESS.players.filter(p=>p.id!==d.from); sessBroadcast(); announceSession();
+    } else if(d.t==="hello"){ sessBroadcast(); }
+  } else {
+    if(d.t==="roster"){ SESS.players=d.players||[]; SESS.startsAt=d.startsAt||SESS.startsAt; if(!SESS.started){ if(SESS.viewing) renderSession(); else { const r=$("lbResume"); if(r) r.textContent=`Resume your table - room ${SESS.id} (${SESS.players.length}/4)`; } } }
+    else if(d.t==="start"){ SESS.started=true; sessCleanupTimers(); startRosterGame(d.roster||SESS.players, MP.peerId, d.mode||SESS.mode, d.pot||0); }
+  }
+}
+function scheduleSessionStart(){
+  if(SESS.countdownTimer) clearTimeout(SESS.countdownTimer);
+  SESS.countdownTimer=setTimeout(hostStartSession, Math.max(0, SESS.startsAt-Date.now()));
+}
+function hostStartSession(){
+  if(SESS.started || !SESS.isHost) return;
+  SESS.started=true;
+  {                                                           // fill empty seats with bots (all modes, incl. Tycoon)
+    const botNames=["HAL","Rosie","Marvin","Otto"]; let bi=0;
+    while(SESS.players.length<4){
+      const used=SESS.players.map(p=>p.color);
+      const color=PCOLORS.find(c=>!used.includes(c))||PCOLORS[SESS.players.length%4];
+      SESS.players.push({id:"bot-"+bi, name:"Bot "+botNames[bi%botNames.length], color, bot:true, host:false});
+      bi++;
+    }
+  }
+  const roster=SESS.players.map(p=>({id:p.id, name:p.name, color:p.color}));
+  const pot = (SESS.mode==="tycoon" ? SESS.players.length*(SESS.stake||0) : 0);
+  sessSend({t:"start", roster, mode:SESS.mode, pot});
+  announceSession();
+  sessCleanupTimers();
+  if(LOBBY.hbTimer){ clearInterval(LOBBY.hbTimer); LOBBY.hbTimer=null; }
+  startRosterGame(roster, MP.peerId, SESS.mode, pot);
+}
+function sessCleanupTimers(){
+  if(SESS.countdownTimer){ clearTimeout(SESS.countdownTimer); SESS.countdownTimer=null; }
+  if(SESS.tickTimer){ clearInterval(SESS.tickTimer); SESS.tickTimer=null; }
+}
+function leaveSession(){
+  sessCleanupTimers();
+  if(SESS.mode==="tycoon" && !SESS.started && SESS.stake>0){ WALLET.xnt += SESS.stake; }   // refund the entry if you bail before it starts
+  if(SESS.channel){ sessSend({t:"leave"}); try{ SESS.channel.close(); }catch(e){} SESS.channel=null; }
+  if(SESS.isHost){ if(LOBBY.hbTimer){ clearInterval(LOBBY.hbTimer); LOBBY.hbTimer=null; } lobbySend({t:"closed", id:SESS.id}); }
+  SESS.id=null; SESS.isHost=false; SESS.players=[]; SESS.started=false; SESS.mode="classic"; SESS.stake=0; SESS.viewing=false;
+  enterMainLobby(LOBBY.name);
+}
+
+/* ----- rendering ----- */
+function renderMainLobby(){
+  const ov=$("startScreen");
+  const mp = lobbySupported();
+  const walletLabel = x1Connected()
+    ? `X1 ${x1Short(X1.master)} &middot; ${X1.balance!=null?X1.balance.toFixed(2):"?"} XNT`
+    : `Demo: ${WALLET.xnt} XNT`;
+  const freeWin = `<div class="ml-pane modewin">
+      <div class="ml-head">Free Play</div>
+      <div class="ml-body">
+        <div class="modedesc">Vs bots &middot; costs nothing &middot; your token is dealt at random.</div>
+        <button class="btn good" id="playAI" style="width:100%">Play Free</button>
+      </div></div>`;
+  const rentWin = `<div class="ml-pane modewin">
+      <div class="ml-head">Rent Day</div>
+      <div class="ml-body">
+        <div class="modedesc">Set a buy-in, others match it. No bots &middot; winner takes all.</div>
+        ${mp?`<div class="row"><label>Buy-in</label><input type="text" id="rentAmt" value="0" inputmode="numeric" style="width:78px;text-align:center"><span class="unit">XNT</span></div>
+          <div id="rentMsg" class="ml-msg"></div>
+          <button class="btn good" id="rentCreate" style="width:100%">Create Table</button>`
+          :`<div class="ml-empty">Needs cross-window multiplayer.</div>`}
+      </div></div>`;
+  const tycWin = `<div class="ml-pane modewin tycoonwin">
+      <div class="ml-head">TYCOON</div>
+      <div class="ml-body">
+        <div class="modedesc">${TYCOON_FEE} XNT entry &middot; pot ${TYCOON_FEE*4} &middot; winner takes all.</div>
+        ${mp?`<div id="tycMsg" class="ml-msg"></div><button class="btn warn" id="tycCreate" style="width:100%">Create (${TYCOON_FEE})</button>`
+          :`<div class="ml-empty">Needs cross-window multiplayer.</div>`}
+      </div></div>`;
+  ov.innerHTML=`<div class="startwrap">
+    <div class="pdlogo"><div class="ribbon">RENT DAY</div><div class="sub">VINTAGE EDITION</div></div>
+    <div class="mlobby">
+      <div class="ml-pane ml-topbar">
+        <div class="ml-namerow"><label>Callsign</label><input type="text" id="lbName" value="${LOBBY.name}" maxlength="12"><span class="ml-wallet">${walletLabel}</span><button class="btn sec mini" id="lbWallet">${x1Connected()?'Wallet':'Connect Wallet'}</button></div>
+      </div>
+      ${(SESS.id && !SESS.started)?`<div class="ml-pane ml-resume"><button class="btn good" id="lbResume" style="width:100%">Resume your table — room ${SESS.id} (${SESS.players.length}/4)</button></div>`:""}
+      ${freeWin}${rentWin}${tycWin}
+      <div class="ml-pane ml-open">
+        <div class="ml-head">Open Games<span class="sub" id="lobbyCount">${mp?lobbyCount()+' online':''}</span></div>
+        <div class="ml-body">
+          ${mp?`<div class="ml-secttl" style="display:flex;align-items:center">Tables waiting<button class="btn sec mini" id="lbRefresh" style="margin-left:auto">Refresh</button></div><div id="mlCurrent"></div>`:`<div class="ml-empty">Open the game in another window to host or join tables here.</div>`}
+        </div>
+      </div>
+      <div class="ml-pane ml-chat">
+        <div class="ml-head">Comms<span class="sub">table talk</span></div>
+        <div class="ml-chatlog" id="mlChatLog"></div>
+        <div class="ml-chatin"><input type="text" id="mlChatIn" placeholder="Message the lobby…" maxlength="120"><button class="btn good mini" id="mlChatSend">Send</button></div>
+      </div>
+    </div>
+  </div>`;
+  showStart();
+  const nameIn=ov.querySelector("#lbName");
+  nameIn.onchange=()=>{ LOBBY.name=(nameIn.value.trim()||"Player").slice(0,12); };
+  ov.querySelector("#lbWallet").onclick=()=>{ X1.err=""; renderWalletPanel(); };
+  // Free Play — token dealt at random on click
+  const pa=ov.querySelector("#playAI"); if(pa) pa.onclick=()=>{ LOBBY.name=(nameIn.value.trim()||"You").slice(0,12); playAI(); };
+  // Rent Day — custom buy-in table (0 = free table)
+  const rc=ov.querySelector("#rentCreate"); if(rc) rc.onclick=()=>{
+    LOBBY.name=(nameIn.value.trim()||"Player").slice(0,12);
+    let amt=parseFloat(ov.querySelector("#rentAmt").value); if(isNaN(amt)) amt=0; amt=Math.max(0, Math.round(amt));
+    const msg=ov.querySelector("#rentMsg");
+    if(WALLET.xnt<amt){ if(msg) msg.textContent="Not enough XNT (you have "+WALLET.xnt+")."; return; }
+    createSession("tycoon", amt);
+  };
+  // TYCOON — fixed entry
+  const tc=ov.querySelector("#tycCreate"); if(tc) tc.onclick=()=>{
+    LOBBY.name=(nameIn.value.trim()||"Player").slice(0,12);
+    const msg=ov.querySelector("#tycMsg");
+    if(WALLET.xnt<TYCOON_FEE){ if(msg) msg.textContent="Not enough XNT — entry is "+TYCOON_FEE+" XNT (you have "+WALLET.xnt+")."; return; }
+    createSession("tycoon", TYCOON_FEE);
+  };
+  const resume=ov.querySelector("#lbResume"); if(resume) resume.onclick=()=>{ SESS.viewing=true; renderSession(); };
+  if(mp){
+    const rf=ov.querySelector("#lbRefresh"); if(rf) rf.onclick=()=>{ LOBBY.sessions={}; lobbySend({t:"sessions?"}); renderSessionsList(); };
+    renderSessionsList(); updateLobbyCount();
+  }
+  const send=()=>{ const i=ov.querySelector("#mlChatIn"); LOBBY.name=(nameIn.value.trim()||"Player").slice(0,12); lobbySendChat(i.value); i.value=""; };
+  ov.querySelector("#mlChatSend").onclick=send;
+  ov.querySelector("#mlChatIn").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } });
+  renderLobbyChat();
+}
+function renderSessionsList(){          // "Current Rent Day's" — every open table, any mode
+  const box=$("mlCurrent"); if(!box) return;
+  const list=Object.values(LOBBY.sessions).filter(s=>s.state==="open").sort((a,b)=> a.id<b.id?-1:1);
+  if(!list.length){ box.innerHTML=`<div class="ml-empty">No Rent Day's waiting. Create one — or open the game in another window, create there, and it shows up here.</div>`; return; }
+  box.innerHTML="";
+  list.forEach(s=>{
+    const isT = (s.mode==="tycoon"); const stake=s.stake||0; const wager=isT&&stake>0;
+    const meta = wager ? `Wager ★ · ${stake} XNT · pot ${s.count*stake} XNT`
+                       : (isT ? `Rent Day · free table` : `Free Play`);
+    const row=document.createElement("div"); row.className="ml-sess";
+    row.innerHTML=`<span><span class="nm">${s.hostName}'s table</span><br><span class="meta">${meta} · room ${s.id} · waiting</span></span>
+      <span class="cnt">${s.count}/4</span>`;
+    const b=document.createElement("button"); b.className="btn"; b.textContent=(s.count>=4?"Full":(wager?"Join "+stake:"Join")); if(s.count>=4) b.disabled=true;
+    b.onclick=()=>joinSession(s.id);
+    row.appendChild(b); box.appendChild(row);
+  });
+}
+function renderLobbyChat(){
+  const box=$("mlChatLog"); if(!box) return;
+  box.innerHTML=LOBBY.chat.map(m=> m.sys
+    ? `<div class="cm sys" style="font-style:italic;opacity:.75">${(m.text||"").replace(/</g,'&lt;')}</div>`
+    : `<div class="cm${m.me?' me':''}"><b>${(m.name||"?")}:</b> ${(m.text||"").replace(/</g,'&lt;')}</div>`).join("");
+  box.scrollTop=box.scrollHeight;
+  updateLobbyCount();
+}
+function renderSession(status){
+  if(SESS.started) return;
+  SESS.viewing=true;
+  const ov=$("startScreen");
+  const isT = (SESS.mode==="tycoon");
+  const remain=Math.max(0, Math.ceil((SESS.startsAt-Date.now())/1000));
+  const need = 4 - SESS.players.length;
+  const head = isT ? `Tycoon ★ &middot; Room ${SESS.id}` : `Classic Rent Day &middot; Room ${SESS.id}`;
+  const body = isT
+    ? `<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Winner takes all &middot; entry ${SESS.stake} XNT</div>
+       <div class="sess-count">${SESS.players.length}/4</div>
+       <div style="font-size:13px;color:var(--ink);margin-bottom:4px">Pot: <b style="color:var(--cash)">${SESS.players.length*SESS.stake} XNT</b></div>
+       ${(x1Connected()&&SESS.stakeSig)?`<div style="font-size:11px;color:var(--cash);margin-bottom:4px">&#10003; Stake signed with X1 session key</div>`:""}
+       <div style="font-size:12px;color:var(--muted);margin-bottom:12px">${need>0?`${need} seat${need>1?"s":""} open — starts when 4 players join, or fill the rest with bots now.`:`Table full — starting…`}</div>`
+    : `<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Free session — gathering players</div>
+       <div class="sess-count" id="sessCountdown">${remain}</div>
+       <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Starts in <span id="sessRemainTxt">${remain}</span>s — any empty seats fill with bots.</div>`;
+  ov.innerHTML=`<div class="modal" style="text-align:center">
+    <h3>${head}</h3>
+    <div class="mbody">
+      ${body}
+      <div id="sessRoster" style="display:flex;flex-direction:column;gap:6px"></div>
+      ${status?`<div style="color:var(--muted);margin-top:8px;font-size:12px">${status}</div>`:""}
+      <div style="margin-top:12px;text-align:left">
+        <div class="ml-secttl">Table chat</div>
+        <div class="ml-chatlog" id="sessChatLog" style="height:104px;border:1px solid rgba(140,110,46,.3);border-radius:8px"></div>
+        <div class="ml-chatin" style="border:0;padding:8px 0 0"><input type="text" id="sessChatIn" placeholder="Talk to the table…" maxlength="120"><button class="btn good mini" id="sessChatSend">Send</button></div>
+      </div>
+    </div>
+    <div class="mbtns">
+      <button class="btn sec" id="sessLobby">Back to Lobby</button>
+      <button class="btn warn" id="sessLeave">Leave</button>
+      ${SESS.isHost?`<button class="btn good" id="sessStartNow">${isT?"Start with bots":"Start Now"}</button>`:""}
+    </div></div>`;
+  showStart();
+  const lob=ov.querySelector("#sessLobby"); if(lob) lob.onclick=()=>{ SESS.viewing=false; renderMainLobby(); };
+  const list=ov.querySelector("#sessRoster");
+  SESS.players.forEach(p=>{
+    const row=document.createElement("div"); row.className="pl";
+    const tag=p.host?" · host":(p.bot?" · bot":(p.id===MP.peerId?" (you)":""));
+    row.innerHTML=`<span class="dot" style="background:${p.color}"></span>
+      <span class="info"><span class="nm">${p.name}${tag}</span></span>
+      <span class="vals"><span class="cash" style="font-weight:700">IN</span></span>`;
+    list.appendChild(row);
+  });
+  for(let k=SESS.players.length;k<4;k++){
+    const row=document.createElement("div"); row.className="pl"; row.style.opacity=".5";
+    row.innerHTML=`<span class="dot" style="background:#cdbf99"></span>
+      <span class="info"><span class="nm" style="font-style:italic;color:var(--muted)">Open seat → bot</span></span>
+      <span class="vals"><span class="net">waiting…</span></span>`;
+    list.appendChild(row);
+  }
+  ov.querySelector("#sessLeave").onclick=leaveSession;
+  const sn=ov.querySelector("#sessStartNow"); if(sn) sn.onclick=()=>{ SESS.startsAt=Date.now(); hostStartSession(); };
+  if(SESS.tickTimer) clearInterval(SESS.tickTimer);
+  SESS.tickTimer=setInterval(()=>{
+    const r=Math.max(0, Math.ceil((SESS.startsAt-Date.now())/1000));
+    const c=$("sessCountdown"), rt=$("sessRemainTxt"); if(c) c.textContent=r; if(rt) rt.textContent=r;
+    if(r<=0 && SESS.tickTimer){ clearInterval(SESS.tickTimer); SESS.tickTimer=null; }
+  }, 250);
+  renderSessChat();
+  const ssend=()=>{ const i=ov.querySelector("#sessChatIn"); sessSendChat(i.value); i.value=""; };
+  const scb=ov.querySelector("#sessChatSend"); if(scb) scb.onclick=ssend;
+  const sci=ov.querySelector("#sessChatIn"); if(sci) sci.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); ssend(); } });
+}
+function renderSessChat(){
+  const box=$("sessChatLog"); if(!box) return;
+  box.innerHTML=SESS.chat.map(m=> m.sys
+    ? `<div class="cm sys" style="font-style:italic;opacity:.75">${(m.text||"").replace(/</g,'&lt;')}</div>`
+    : `<div class="cm${m.me?' me':''}"><b>${(m.name||"?")}:</b> ${(m.text||"").replace(/</g,'&lt;')}</div>`).join("");
+  box.scrollTop=box.scrollHeight;
+}
+function sessPushChat(m){ SESS.chat.push(m); if(SESS.chat.length>120) SESS.chat.shift(); renderSessChat(); }
+function sessChatSystem(text){ sessPushChat({sys:true, text}); sessSend({t:"chat", sys:true, text}); }
+function sessSendChat(text){ text=(text||"").trim(); if(!text) return; sessPushChat({name:LOBBY.name, text, me:true}); sessSend({t:"chat", name:LOBBY.name, text}); }
+
+function showSetup(){
+  let tokenIdx=0;
+  const ov=$("startScreen");
+  ov.innerHTML=`<div class="modal" id="setup">
+    <h1 class="title">RENT DAY</h1>
+    <div class="subtitle">VINTAGE EDITION &middot; EST. MCMXXXV</div>
+    <div class="mbody" style="margin-bottom:6px">Play classic Monopoly against the computer.</div>
+    <div class="row"><label>Your name:</label><input type="text" id="nm" value="You" maxlength="12"></div>
+    <div class="row"><label>Computer opponents:</label>
+      <select id="ai"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
+    </div>
+    <div class="row"><label>Your token:</label><div class="tokpick" id="tok"></div></div>
+    <div class="mbtns"><button class="btn sec" id="setupBack">Back</button><button class="btn good" id="startBtn">Start Game</button></div>
+  </div>`;
+  const tok=ov.querySelector("#tok");
+  PCOLORS.forEach((c,i)=>{
+    const d=document.createElement("div"); d.className="dot"+(i===0?" sel":""); d.style.background=c;
+    d.onclick=()=>{ tokenIdx=i; tok.querySelectorAll(".dot").forEach(x=>x.classList.remove("sel")); d.classList.add("sel"); };
+    tok.appendChild(d);
+  });
+  ov.querySelector("#setupBack").onclick=showMainMenu;
+  ov.querySelector("#startBtn").onclick=()=>{
+    const n=parseInt(ov.querySelector("#ai").value,10);
+    const name=ov.querySelector("#nm").value.trim()||"You";
+    startGame(n, name, tokenIdx);
+  };
+  showStart();
+}
+
+window.addEventListener("resize", ()=>{ positionTokens(false); if(S){ fitStack($("assets")); fitStack($("mortgaged")); } });
+window.addEventListener("DOMContentLoaded", ()=>{
+  $("wrap").style.display="none";   // board hidden until a game starts
+  enterMainLobby();
+  const sb=$("chatSend"), ci=$("chatInput");
+  if(sb) sb.onclick=sendChat;
+  if(ci) ci.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); sendChat(); } });
+  const lp=$("leftPanel"); if(lp) lp.addEventListener("mouseleave", hideDeed);
+  const as=$("assets"); if(as) as.addEventListener("scroll", hideDeed);
+});
+</script>
+</body>
+</html>
